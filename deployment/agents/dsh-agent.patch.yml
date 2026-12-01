@@ -45,6 +45,8 @@
         uiux-design: uiux
         breakdown: cto
         dev: dev-leader
+        orchestrate: cto
+        settle: cto
       metadata:
         # 原样上报，序列化后 ≤8KiB
         host: build-01
@@ -126,3 +128,14 @@
         path: /github
         secretEnv: DSH_GITHUB_WEBHOOK_SECRET
         maxBodyBytes: 1048576
+
+    - id: mcp-wechat-devtools
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: wechat-devtools
+        transport: streamable-http
+        url: http://host.docker.internal:10865/mcp
+        headers:
+          Authorization: 'Bearer AjgQwYExsp4rNDKlSatsF0CkojoaJgce'
+        # 开发者工具没开时不要让整个 harness 起不来
+        failOnStartupError: false

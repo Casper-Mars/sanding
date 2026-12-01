@@ -14,3 +14,4 @@ agents/*/examples/dsh-home/
 deployment/control-plane/
 deployment/echuan/
 deployment/agents/
+deployment/agents/*.yml
