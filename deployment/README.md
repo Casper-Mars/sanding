@@ -129,10 +129,9 @@ echuan 的容器配置**归部署侧所有**：`deployment/echuan/echuan.contain
 - **设 / 改密码**（relay 只接受「运行 harness 的机器」设密码，容器化后就是容器本身）：
 
   ```bash
-  ./scripts/relay-password.sh                      # Host #1（dsh-agent）
-  ./scripts/relay-password.sh --two                # Host #2（dsh-agent-2）
+  ./scripts/relay-password.sh                      # 两个 Host 一起设（dsh-agent + dsh-agent-2）
   ```
-  不给密码时读 `.env` 的 `DSH_RELAY_PASSWORD`；每个容器要分别执行一次，两边可以用同一个密码。
+  不给密码时读 `.env` 的 `DSH_RELAY_PASSWORD`；默认一条命令同时设两个 Host，只想改一个时用 `--container`。
 
 - **配对设备**：本机打开 `https://127.0.0.1:3443/relay/pair`（Host #1）或 `https://127.0.0.1:3444/relay/pair`（Host #2），手机扫码或输 8 位码；两个 relay 的证书与配对设备各自独立。
 - 自签证书、已配对设备在 `data/dsh-home-agent/relay/`，重建容器不丢。
