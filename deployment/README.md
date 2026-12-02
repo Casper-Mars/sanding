@@ -130,7 +130,7 @@ echuan 的容器配置**归部署侧所有**：`deployment/echuan/echuan.contain
 
   ```bash
   ./scripts/relay-password.sh                      # Host #1（dsh-agent）
-  ./scripts/relay-password.sh --container dsh-agent-2  # Host #2
+  ./scripts/relay-password.sh --two                # Host #2（dsh-agent-2）
   ```
   不给密码时读 `.env` 的 `DSH_RELAY_PASSWORD`；每个容器要分别执行一次，两边可以用同一个密码。
 

@@ -7,13 +7,15 @@
 # 本脚本从容器内 loopback 发起，因此始终被认作 operator。
 #
 # 用法：
-#   ./scripts/relay-password.sh                      # 合并 Host（dsh-agent）
+#   ./scripts/relay-password.sh                      # 合并 Host #1（dsh-agent）
+#   ./scripts/relay-password.sh --two                # 合并 Host #2（dsh-agent-2）
 #   ./scripts/relay-password.sh --one                # 一体化主智能体（dsh-agent-one）
 #   ./scripts/relay-password.sh --container dsh-xxx  # 指定任意容器
-#   ./scripts/relay-password.sh --one 'my-password'  # 显式给密码（≥10 字符）
+#   ./scripts/relay-password.sh --two 'my-password'  # 显式给密码（≥10 字符）
 #
 # 不给密码时读 .env 的 DSH_RELAY_PASSWORD；容器名默认取 .env 的
-# DSH_MERGED_CONTAINER_NAME / DSH_ONE_CONTAINER_NAME，再回落固定值。
+# DSH_MERGED_CONTAINER_NAME / DSH_SECOND_CONTAINER_NAME /
+# DSH_ONE_CONTAINER_NAME，再回落固定值。
 # 环境变量 RELAY_CONTAINER 仍可覆盖默认容器。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -25,7 +27,8 @@ read_env() {
 }
 
 usage() {
-  sed -n '2,17p' "$0" | sed -e 's/^# \{0,1\}//'
+  # 打印文件头的注释块（到 set -euo pipefail 为止），加新用法时不用改行号
+  sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d' | sed -e 's/^# \{0,1\}//'
 }
 
 CN=""
@@ -34,6 +37,11 @@ while [ $# -gt 0 ]; do
     --one)
       CN="$(read_env DSH_ONE_CONTAINER_NAME)"
       CN="${CN:-dsh-agent-one}"
+      shift
+      ;;
+    --two)
+      CN="$(read_env DSH_SECOND_CONTAINER_NAME)"
+      CN="${CN:-dsh-agent-2}"
       shift
       ;;
     --container|-c)
