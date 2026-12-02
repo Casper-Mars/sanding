@@ -18,10 +18,15 @@ def main() -> int:
 
     args = sys.argv[1:]
     if args and args[0] == "--require-active":
-        active = [
-            w for w in items
-            if w.get("state") in ("idle", "busy") and (w.get("kinds") or [])
-        ]
+        # presence 优先：容器重建后旧 worker 会以 presence=offline 在列表里
+        # 残留一个 TTL，只看 state 会把已下线的节点当成 active。
+        def is_active(w):
+            presence = w.get("presence")
+            if presence is not None:
+                return presence == "active" and bool(w.get("kinds"))
+            return w.get("state") in ("idle", "busy") and bool(w.get("kinds"))
+
+        active = [w for w in items if is_active(w)]
         if not active:
             print("  ❌ 没有已注册且声明 kinds 的 worker")
             return 1

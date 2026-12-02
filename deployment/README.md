@@ -150,7 +150,7 @@ echuan 的容器配置**归部署侧所有**：`deployment/echuan/echuan.contain
 
 - 用途：提高并行度，两个 worker 同时接不同项目的卡。`presetByKind` 仍是全部七种 kind。
 - 独立项：home 卷、relay 宿主端口、`agents/dsh-agent-2.patch.yml`（身份是 `echuan-2`，
-  且**不含** GitHub webhook 三件套与 wechat-devtools MCP）。smee 只挂在 #1 上。
+  且**不含** GitHub webhook 三件套；wechat-devtools MCP 保留）。smee 只挂在 #1 上。
 - **workspace 暂时共用**：两个 agent 写同一批目录。不要在同一项目上同时跑 dev 卡，
   否则同一份 git 树会被两边切分支 / 构建 / 覆盖。要拆时给第二个 Host 换独立宿主目录，
   并同步它的 `HOST_PROJECT_PATH`（devcontainer 用这个变量定位宿主项目）。
