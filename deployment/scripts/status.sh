@@ -10,6 +10,7 @@ set -a; . ./.env; set +a
 ECHUAN_PORT="${ECHUAN_PORT:-8721}"
 ECHUAN_HOST="${ECHUAN_BIND:-127.0.0.1}"
 DSH_RELAY_PORT="${DSH_RELAY_PORT:-3443}"
+DSH_SECOND_RELAY_PORT="${DSH_SECOND_RELAY_PORT:-3444}"
 BROWSERLESS_PORT="${BROWSERLESS_PORT:-3000}"
 
 echo "== 容器 =="
@@ -19,6 +20,7 @@ echo
 echo "== 端口探活 =="
 printf 'echuan      %s:%s  readyz=%s\n' "$ECHUAN_HOST" "$ECHUAN_PORT" "$(curl -s -o /dev/null -w '%{http_code}' "http://${ECHUAN_HOST}:${ECHUAN_PORT}/readyz" || echo 000)"
 printf 'dsh-agent   127.0.0.1:%s  relay/health=%s\n' "$DSH_RELAY_PORT" "$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:${DSH_RELAY_PORT}/relay/health" || echo 000)"
+printf 'dsh-agent-2 127.0.0.1:%s  relay/health=%s\n' "$DSH_SECOND_RELAY_PORT" "$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:${DSH_SECOND_RELAY_PORT}/relay/health" || echo 000)"
 
 # browserless 所有端点都鉴权；未配置 token 时只提示，不算失败。
 if [ -n "${BROWSERLESS_TOKEN:-}" ]; then
@@ -35,7 +37,7 @@ fi
 echo
 echo "== GitHub webhook 中继 =="
 SMEE_NAME="${SMEE_CONTAINER_NAME:-dsh-smee}"
-AGENT_NAME="${DSH_CONTAINER_NAME:-dsh-agent}"
+AGENT_NAME="${DSH_MERGED_CONTAINER_NAME:-dsh-agent}"
 if docker ps --format '{{.Names}}' | grep -qx "$SMEE_NAME"; then
   smee_started=$(docker inspect -f '{{.State.StartedAt}}' "$SMEE_NAME" 2>/dev/null)
   agent_started=$(docker inspect -f '{{.State.StartedAt}}' "$AGENT_NAME" 2>/dev/null)

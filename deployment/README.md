@@ -1,16 +1,17 @@
 # 三鼎（Sanding）统一部署
 
-一套 compose 起**三个服务**（驿传平台 + 合并 Host + 共享无头浏览器）：
+一套 compose 起**四个服务**（驿传平台 + 两个合并 Host + 共享无头浏览器）：
 
 | compose 服务 | 容器名 | 镜像 | 宿主端口 | 作用 |
 | --- | --- | --- | --- | --- |
 | `echuan` | `echuan` | `echuan:local` | `127.0.0.1:8721` → 8720 | 驿传平台：状态唯一真相源 |
-| `dsh-agent` | `dsh-agent` | `dsh-agent-dev:local` | `0.0.0.0:3443`（TLS，relay） | **合并 Host**：cto / pm / dev 三个角色包同 profile，对外只经 `dsh-relay` |
+| `dsh-agent` | `dsh-agent` | `dsh-agent-dev:local` | `0.0.0.0:3443`（TLS，relay） | **合并 Host #1**：cto / pm / dev 三个角色包同 profile，对外只经 `dsh-relay` |
+| `dsh-agent-2` | `dsh-agent-2` | `dsh-agent-dev:local` | `0.0.0.0:3444`（TLS，relay） | **合并 Host #2**：第二个 worker，与 #1 并行跑不同项目；独立 home / patch，workspace 暂时共用 |
 | `browserless` | `browserless` | `ghcr.io/browserless/chromium` | `127.0.0.1:3000` → 3000 | 无头 Chromium：CDP / HTTP 供 agent 调用 |
 
 - compose 项目名：`sanding`；容器间经 `sanding` 网络用服务名互访（如 `echuan:8720`）。
 - 启动顺序：`dsh-agent` 等 `echuan` 与 `browserless` healthy。
-- **两个服务只绑回环**（echuan、browserless）；对外唯一入口是 `dsh-agent` 里的 relay（3443）。
+- **两个服务只绑回环**（echuan、browserless）；对外入口是两个 Host 的 relay（3443 / 3444）。
 - 旧三台（`cto-agent` / `pm-agent` / `dev-agent`）与控制面（`dsh-control-plane`）**已删除**。
   它们仍会向同一平台声明 kinds，一启动就抢卡（实测 requirement 卡被旧 worker 领走）。
   需要历史实现时看 git 历史（提交 `b497038` 之前）。
@@ -39,6 +40,8 @@ cp .env.example .env
 | `DSH_MERGED_HOME_DIR` | 合并 Host 的 dsh home（默认 `./data/dsh-home-agent`） |
 | `ECHUAN_PORT` | 驿传宿主回环端口，默认 `8721` |
 | `DSH_RELAY_PORT` / `DSH_RELAY_BIND` | 对外入口端口 / 绑定地址（默认 `3443` / `0.0.0.0`） |
+| `DSH_SECOND_HOME_DIR` | 第二个 Host 的 dsh home（默认 `./data/dsh-home-agent-2`） |
+| `DSH_SECOND_RELAY_PORT` | 第二个 Host 的 relay 宿主端口（默认 `3444`） |
 | `DSH_MERGED_PLUGIN_SPECS` | 合并 Host 的插件清单（`<name>@<version>`，空格分隔，顺序即安装顺序） |
 | `NPM_REGISTRY` | 插件安装源；指向本地 verdaccio 时写 `http://host.docker.internal:4873` |
 | `DOCKER_SOCKET` | 合并 Host 指挥宿主 daemon 的 socket |
@@ -126,12 +129,12 @@ echuan 的容器配置**归部署侧所有**：`deployment/echuan/echuan.contain
 - **设 / 改密码**（relay 只接受「运行 harness 的机器」设密码，容器化后就是容器本身）：
 
   ```bash
-  ./scripts/relay-password.sh                      # 合并 Host（dsh-agent）
-  ./scripts/relay-password.sh --container dsh-xxx  # 任意容器
+  ./scripts/relay-password.sh                      # Host #1（dsh-agent）
+  ./scripts/relay-password.sh --container dsh-agent-2  # Host #2
   ```
-  不给密码时读 `.env` 的 `DSH_RELAY_PASSWORD`，两个 relay 共用同一个密码。
+  不给密码时读 `.env` 的 `DSH_RELAY_PASSWORD`；每个容器要分别执行一次，两边可以用同一个密码。
 
-- **配对设备**：本机打开 `https://127.0.0.1:3443/relay/pair`（自签证书点「继续」），手机扫码或输 8 位码。
+- **配对设备**：本机打开 `https://127.0.0.1:3443/relay/pair`（Host #1）或 `https://127.0.0.1:3444/relay/pair`（Host #2），手机扫码或输 8 位码；两个 relay 的证书与配对设备各自独立。
 - 自签证书、已配对设备在 `data/dsh-home-agent/relay/`，重建容器不丢。
 - **组网访问（xedge / Tailscale 等）**：relay 只信任 loopback + `publicHostnames` 里列出的地址，
   否则 403 `untrusted-host`。当前 `agents/dsh-agent.patch.yml` 已加入 xedge 的 `100.64.0.1`；
@@ -142,6 +145,16 @@ echuan 的容器配置**归部署侧所有**：`deployment/echuan/echuan.contain
 ## 6. 合并 Host 与角色
 
 三个角色包（`dsh-agent-cto` / `dsh-agent-pm` / `dsh-agent-dev`）装进同一个 profile。
+
+### 6.1 第二个 worker（dsh-agent-2）
+
+- 用途：提高并行度，两个 worker 同时接不同项目的卡。`presetByKind` 仍是全部七种 kind。
+- 独立项：home 卷、relay 宿主端口、`agents/dsh-agent-2.patch.yml`（身份是 `echuan-2`，
+  且**不含** GitHub webhook 三件套与 wechat-devtools MCP）。smee 只挂在 #1 上。
+- **workspace 暂时共用**：两个 agent 写同一批目录。不要在同一项目上同时跑 dev 卡，
+  否则同一份 git 树会被两边切分支 / 构建 / 覆盖。要拆时给第二个 Host 换独立宿主目录，
+  并同步它的 `HOST_PROJECT_PATH`（devcontainer 用这个变量定位宿主项目）。
+- 升级时两台要一起 recreate，避免工具 schema 漂移。
 
 - **必须**在 `agents/dsh-agent.patch.yml` 覆盖 `agent-preset-registry.default: cto`
   （三个包各带一份 insert，最后一个 bundle 的 default 胜出，实测是 pm）。

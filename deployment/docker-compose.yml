@@ -3,6 +3,7 @@
 # 三个服务：
 #   echuan      驿传平台（协调面）：需求 / 方案 / 任务 / 交付 / 待办 / 审计
 #   dsh-agent   合并 Host：dsh-agent-cto / dsh-agent-pm / dsh-agent-dev 三个角色包
+#   dsh-agent-2 第二个合并 Host：独立 home / relay 端口 / patch，workspace 暂时共用
 #               装进同一个 profile，技能按 preset 隔离；对外只经运行期安装的
 #               dsh-relay（TLS + 密码 + 设备配对），harness 本身只绑回环
 #   browserless 无头 Chromium：供 agent / 客户端经 CDP(WS) 或 HTTP 调用
@@ -225,6 +226,56 @@ services:
       - sanding
     logging: *default-logging
     # harness 绑回环后，探针必须走 127.0.0.1（探容器 eth0 IP 会一直失败）
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          node -e "require('http').get({host:'127.0.0.1',port:3080,path:'/'},r=>{r.resume();process.exit(0)}).on('error',()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+
+
+  # ── 合并 Host #2：第二个 worker，与 dsh-agent 并行跑不同项目 ──────────────
+  # 与 #1 的差异：独立 home 卷、独立 relay 宿主端口、独立 home patch（无 webhook/MCP）。
+  # workspace 暂时共用同一份（先验证再决定是否拆）；若以后要拆，改这里与 *agent-env
+  # 里的 HOST_PROJECT_PATH，并让第二个 agent 使用独立宿主目录。
+  dsh-agent-2:
+    image: ${DSH_MERGED_IMAGE:-dsh-agent-dev:local}
+    container_name: ${DSH_SECOND_CONTAINER_NAME:-dsh-agent-2}
+    restart: unless-stopped
+    depends_on:
+      echuan:
+        condition: service_healthy
+      browserless:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${DSH_RELAY_BIND:-0.0.0.0}:${DSH_SECOND_RELAY_PORT:-3444}:3443"
+    volumes:
+      - "${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock"
+      - "${HOST_PROJECT_PATH:?请在 .env 中设置项目绝对路径}:/workspace"
+      - "${DSH_SECOND_HOME_DIR:-./data/dsh-home-agent-2}:/home/node/.dsh"
+      # 第二份补丁层：身份是 #2，且不带 webhook 与 wechat-devtools
+      - "./agents/dsh-agent-2.patch.yml:/home/node/.dsh/cordis.patch.yml:ro"
+    security_opt: *agent-security-opt
+    cap_add: *agent-cap
+    environment:
+      <<: *agent-env
+      PLUGIN_SPECS: ${DSH_MERGED_PLUGIN_SPECS:?set DSH_MERGED_PLUGIN_SPECS in deployment/.env}
+      DSH_BIND_HOST: loopback
+      DSH_RELAY_PORT: "3443"
+      HTTP_PROXY: ${DOCKER_PROXY:-}
+      HTTPS_PROXY: ${DOCKER_PROXY:-}
+      ALL_PROXY: ${DOCKER_PROXY:-}
+      http_proxy: ${DOCKER_PROXY:-}
+      https_proxy: ${DOCKER_PROXY:-}
+      all_proxy: ${DOCKER_PROXY:-}
+    networks:
+      - sanding
+    logging: *default-logging
     healthcheck:
       test:
         - CMD-SHELL

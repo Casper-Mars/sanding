@@ -13,6 +13,7 @@ set -a; . ./.env; set +a
 ECHUAN_PORT="${ECHUAN_PORT:-8721}"
 ECHUAN_HOST="${ECHUAN_BIND:-127.0.0.1}"
 DSH_RELAY_PORT="${DSH_RELAY_PORT:-3443}"
+DSH_SECOND_RELAY_PORT="${DSH_SECOND_RELAY_PORT:-3444}"
 BROWSERLESS_PORT="${BROWSERLESS_PORT:-3000}"
 
 fail=0
@@ -43,6 +44,25 @@ if [ -n "$startup_errors" ]; then
   printf '%s\n' "$startup_errors" | head -20 | sed 's/^/     /'
 else
   ok "dsh-agent 启动期无插件加载错误"
+fi
+
+echo "== 2c. dsh-agent-2（dsh-relay） =="
+relay2=$(curl -sk -m 10 "https://127.0.0.1:${DSH_SECOND_RELAY_PORT}/relay/health" || true)
+if printf '%s' "$relay2" | grep -q '"service":"dsh-relay"'; then
+  ok "GET https://127.0.0.1:${DSH_SECOND_RELAY_PORT}/relay/health → ok"
+else
+  bad "GET https://127.0.0.1:${DSH_SECOND_RELAY_PORT}/relay/health 未返回 dsh-relay 健康响应：${relay2:0:120}"
+fi
+
+echo "== 2d. dsh-agent-2 插件启动错误 =="
+startup_errors2=$(docker logs --since 10m dsh-agent-2 2>&1 \
+  | grep -E 'never started|ERR_PACKAGE_PATH_NOT_EXPORTED|Cannot find package|does not provide an export' \
+  || true)
+if [ -n "$startup_errors2" ]; then
+  bad "dsh-agent-2 启动期存在插件加载错误"
+  printf '%s\n' "$startup_errors2" | head -20 | sed 's/^/     /'
+else
+  ok "dsh-agent-2 启动期无插件加载错误"
 fi
 
 echo "== 3. browserless（无头 Chromium） =="
