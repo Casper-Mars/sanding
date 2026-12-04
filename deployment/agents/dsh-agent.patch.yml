@@ -36,7 +36,7 @@
     worker:
       poll:
         enable: true # 本机 worker 负责领卡（one 已从部署下线）
-      name: 三鼎-1 # 平台租约条显示的节点名称（worker_name）
+      name: worker-3443 # 平台租约条显示的节点名称（worker_name）
       # kind → preset 一项配置同时声明「能领什么卡」与「挂哪个角色」：
       # 键即 kinds，值即 preset。新增角色只改这里 + 在 Host 装好 preset，
       # 平台代码与派单契约都不需要动。
