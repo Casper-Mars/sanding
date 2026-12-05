@@ -8,11 +8,11 @@
 | `dsh-agent` | `dsh-agent` | `dsh-agent-dev:local` | `0.0.0.0:3443`（TLS，relay） | **合并 Host #1**：cto / pm / dev 三个角色包同 profile，对外只经 `dsh-relay` |
 | `dsh-agent-2` | `dsh-agent-2` | `dsh-agent-dev:local` | `0.0.0.0:3444`（TLS，relay） | **合并 Host #2**：第二个 worker，与 #1 并行跑不同项目；独立 home / patch，workspace 暂时共用 |
 | `browserless` | `browserless` | `ghcr.io/browserless/chromium` | `127.0.0.1:3000` → 3000 | 无头 Chromium：CDP / HTTP 供 agent 调用 |
-| `caddy` | `sanding-caddy` | `caddy:2` | `127.0.0.1:8080` → 8080 | 本机统一入口：按子域反代各 relay（`dsh.localhost` / `dsh-2.localhost`） |
+| `caddy` | `sanding-caddy` | `caddy:2` | `127.0.0.1:8080` / `100.64.0.1:8080` → 8080 | 本机与手机统一入口：按子域反代各 relay |
 
 - compose 项目名：`sanding`；容器间经 `sanding` 网络用服务名互访（如 `echuan:8720`）。
 - 启动顺序：`dsh-agent` 等 `echuan` 与 `browserless` healthy。
-- **三个服务只绑回环**（echuan、browserless、caddy）；对外入口是各 Host 的 relay（3443 / 3444），本机桌面浏览器走 Caddy（8080）。
+- **只绑回环或 xedge 网**（echuan、browserless、caddy）；对外入口是各 Host 的 relay（3443 / 3444），本机浏览器走 Caddy（127.0.0.1:8080），手机走 Caddy（100.64.0.1:8080）。
 - 旧三台（`cto-agent` / `pm-agent` / `dev-agent`）与控制面（`dsh-control-plane`）**已删除**。
   它们仍会向同一平台声明 kinds，一启动就抢卡（实测 requirement 卡被旧 worker 领走）。
   需要历史实现时看 git 历史（提交 `b497038` 之前）。
@@ -148,22 +148,29 @@ echuan 的容器配置**归部署侧所有**：`deployment/echuan/echuan.contain
 **Cookie 只按 host 隔离，不区分端口**。两个 relay 都写 `dsh_relay_session`，签名密钥各自独立，
 A 写的 cookie 在 B 验签失败 → B 跳登录 → B 登录又覆盖 A 的 cookie，形成拉锯。
 
-Caddy 按**子域**隔离 Cookie：
+Caddy 按**子域**隔离 Cookie，本机与手机走同一个入口：
 
 ```
 本机浏览器 ──HTTP──▶ sanding-caddy:8080 ──TLS──▶ dsh-agent:3443   (dsh.localhost)
-                                        └──────▶ dsh-agent-2:3443 (dsh-2.localhost)
-手机 ──TLS──▶ 100.64.0.1:3443 / :3444（直连 relay，不走 Caddy）
+手机(xedge) ──HTTP──▶ 100.64.0.1:8080  ──┬──────▶ dsh-agent-2:3443 (dsh-2.localhost)
+                                        └──────▶ dsh-agent:3443 / dsh-agent-2:3443
 ```
 
-- 入口：`http://dsh.localhost:8080`、`http://dsh-2.localhost:8080`（`*.localhost` 由系统解析到 127.0.0.1）。
-- 只绑 `127.0.0.1`；`http://*.localhost` 是浏览器认可的 secure context。relay 上游仍是 TLS，
-  Caddy 把 `Secure` 属性去掉（否则 http 下浏览会丢弃 cookie）。
+- 本机入口：`http://dsh.localhost:8080`、`http://dsh-2.localhost:8080`（`*.localhost` 由系统解析到 127.0.0.1）。
+- 手机入口（xedge 覆盖网）：`http://dsh.100-64-0-1.sslip.io:8080`、`http://dsh-2.100-64-0-1.sslip.io:8080`；
+  `nip.io` 同理。公共通配 DNS 把域名解析到 `100.64.0.1`，Cookie 按子域隔离。
+  **IP 段必须写成短横形式**（`100-64-0-1`）：`dsh-2.100.64.0.1.sslip.io` 会被解析成 `2.100.64.0`。
+  流量在 xedge 的 WireGuard 隧道内。
+- 只绑 `127.0.0.1` 与 `100.64.0.1`（`DSH_PORTAL_XEDGE_BIND`）；`*.localhost` / `*.sslip.io` 下
+  浏览器都按 secure context 处理。relay 上游仍是 TLS，Caddy 把 `Secure` 属性去掉
+  （否则 http 下浏览会丢弃 cookie）。
 - 每个 relay 的子域必须写进 `publicHostnames`（不带端口，匹配任意端口），否则 403 `untrusted-host`。
 - **`compat.addressGrants` 必须为 `false`**：代理后所有请求的 TCP 源地址都是 Caddy 容器 IP，
   一旦开了地址授权，这个 IP 会被记成 grant，等于任何人过代理都免密。
 - 新增 agent：compose 加服务 → `Caddyfile` 加一段子域 → 该 relay 的 `publicHostnames` 加子域。
-- 不要把 Caddy 改成绑非回环地址；要对外必须改成 HTTPS（`tls internal` + 信任 Caddy CA）并保留 Secure。
+- 不要把 Caddy 改成绑非回环/非 xedge 地址；要对外必须改成 HTTPS（`tls internal` + 信任 Caddy CA）并保留 Secure。
+- 旧的 `https://100.64.0.1:3443` / `:3444` 仍可用（保留给 DSH Mobile 等直连客户端），
+  但在浏览器里同时登录两个仍会互踢——浏览器场景请用上面的子域入口。
 
 ## 6. 合并 Host 与角色
 

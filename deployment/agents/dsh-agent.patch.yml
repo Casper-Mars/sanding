@@ -83,6 +83,9 @@
       - 100.64.0.1
       # 本机统一入口 Caddy 用的子域（见 deployment/Caddyfile）
       - dsh.localhost
+      # 手机经 xedge 访问：公共通配 DNS 解析到 xedge IP，Cookie 按 host 隔离
+      - dsh.100-64-0-1.sslip.io
+      - dsh.100-64-0-1.nip.io
     compat:
       # 代理后所有请求的 TCP 源地址都是 Caddy 容器。地址授权会把这个 IP
       # 记成 grant，等于任何人过代理都免密，所以必须关。

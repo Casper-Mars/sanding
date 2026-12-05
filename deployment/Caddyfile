@@ -17,7 +17,7 @@
 }
 
 :8080 {
-	@host1 host dsh.localhost
+	@host1 host dsh.localhost dsh.100-64-0-1.sslip.io dsh.100-64-0-1.nip.io
 	handle @host1 {
 		reverse_proxy https://dsh-agent:3443 {
 			# relay 按 Host 判信任，且要求 Origin 的 host:port 与之一致；
@@ -32,7 +32,7 @@
 		}
 	}
 
-	@host2 host dsh-2.localhost
+	@host2 host dsh-2.localhost dsh-2.100-64-0-1.sslip.io dsh-2.100-64-0-1.nip.io
 	handle @host2 {
 		reverse_proxy https://dsh-agent-2:3443 {
 			header_up Host {http.request.hostport}

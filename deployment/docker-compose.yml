@@ -337,6 +337,9 @@ services:
       - dsh-agent-2
     ports:
       - "127.0.0.1:${DSH_PORTAL_PORT:-8080}:8080"
+      # 手机经 xedge（WireGuard 覆盖网）访问；同样按子域隔离 Cookie。
+      # 地址不写死 IP：域名用 *.sslip.io / *.nip.io 解析到 100.64.0.1。
+      - "${DSH_PORTAL_XEDGE_BIND:-100.64.0.1}:${DSH_PORTAL_PORT:-8080}:8080"
     volumes:
       - "./Caddyfile:/etc/caddy/Caddyfile:ro"
       - "./data/caddy/data:/data"
