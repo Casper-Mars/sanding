@@ -1,6 +1,6 @@
 # 三鼎（Sanding）统一部署
 
-一套 compose 起**四个服务**（驿传平台 + 两个合并 Host + 共享无头浏览器）：
+一套 compose 起**五个服务**（驿传平台 + 两个合并 Host + 共享无头浏览器 + 本机统一入口）：
 
 | compose 服务 | 容器名 | 镜像 | 宿主端口 | 作用 |
 | --- | --- | --- | --- | --- |
@@ -8,10 +8,11 @@
 | `dsh-agent` | `dsh-agent` | `dsh-agent-dev:local` | `0.0.0.0:3443`（TLS，relay） | **合并 Host #1**：cto / pm / dev 三个角色包同 profile，对外只经 `dsh-relay` |
 | `dsh-agent-2` | `dsh-agent-2` | `dsh-agent-dev:local` | `0.0.0.0:3444`（TLS，relay） | **合并 Host #2**：第二个 worker，与 #1 并行跑不同项目；独立 home / patch，workspace 暂时共用 |
 | `browserless` | `browserless` | `ghcr.io/browserless/chromium` | `127.0.0.1:3000` → 3000 | 无头 Chromium：CDP / HTTP 供 agent 调用 |
+| `caddy` | `sanding-caddy` | `caddy:2` | `127.0.0.1:8080` → 8080 | 本机统一入口：按子域反代各 relay（`dsh.localhost` / `dsh-2.localhost`） |
 
 - compose 项目名：`sanding`；容器间经 `sanding` 网络用服务名互访（如 `echuan:8720`）。
 - 启动顺序：`dsh-agent` 等 `echuan` 与 `browserless` healthy。
-- **两个服务只绑回环**（echuan、browserless）；对外入口是两个 Host 的 relay（3443 / 3444）。
+- **三个服务只绑回环**（echuan、browserless、caddy）；对外入口是各 Host 的 relay（3443 / 3444），本机桌面浏览器走 Caddy（8080）。
 - 旧三台（`cto-agent` / `pm-agent` / `dev-agent`）与控制面（`dsh-control-plane`）**已删除**。
   它们仍会向同一平台声明 kinds，一启动就抢卡（实测 requirement 卡被旧 worker 领走）。
   需要历史实现时看 git 历史（提交 `b497038` 之前）。
@@ -136,10 +137,33 @@ echuan 的容器配置**归部署侧所有**：`deployment/echuan/echuan.contain
 - **配对设备**：本机打开 `https://127.0.0.1:3443/relay/pair`（Host #1）或 `https://127.0.0.1:3444/relay/pair`（Host #2），手机扫码或输 8 位码；两个 relay 的证书与配对设备各自独立。
 - 自签证书、已配对设备在 `data/dsh-home-agent/relay/`，重建容器不丢。
 - **组网访问（xedge / Tailscale 等）**：relay 只信任 loopback + `publicHostnames` 里列出的地址，
-  否则 403 `untrusted-host`。当前 `agents/dsh-agent.patch.yml` 已加入 xedge 的 `100.64.0.1`；
+  否则 403 `untrusted-host`。当前两个 patch 都已加入 xedge 的 `100.64.0.1`；
   换网段或绑了域名时把新地址加进去，重建容器即可（证书 SAN 会同步更新）。
-- **不要**在 relay 前面再套 nginx / Caddy / Tailscale Serve：那些代理从回环连进来，
-  relay 会当成「本机操作员」，等于免密。
+- **不要在 relay 前面套「从回环连进来」的代理**（宿主上的 nginx / Tailscale Serve / 共享 netns 的 sidecar）：
+  relay 会把回环来源当成本机操作员，等于免密。独立容器经 docker 网络访问是安全的，因为源地址不是回环。
+
+### 5.1 本机统一入口（Caddy）
+
+同一台机器开多个 agent 时，直接用 `https://localhost:3443` 和 `https://localhost:3444` 会互相踢下线：
+**Cookie 只按 host 隔离，不区分端口**。两个 relay 都写 `dsh_relay_session`，签名密钥各自独立，
+A 写的 cookie 在 B 验签失败 → B 跳登录 → B 登录又覆盖 A 的 cookie，形成拉锯。
+
+Caddy 按**子域**隔离 Cookie：
+
+```
+本机浏览器 ──HTTP──▶ sanding-caddy:8080 ──TLS──▶ dsh-agent:3443   (dsh.localhost)
+                                        └──────▶ dsh-agent-2:3443 (dsh-2.localhost)
+手机 ──TLS──▶ 100.64.0.1:3443 / :3444（直连 relay，不走 Caddy）
+```
+
+- 入口：`http://dsh.localhost:8080`、`http://dsh-2.localhost:8080`（`*.localhost` 由系统解析到 127.0.0.1）。
+- 只绑 `127.0.0.1`；`http://*.localhost` 是浏览器认可的 secure context。relay 上游仍是 TLS，
+  Caddy 把 `Secure` 属性去掉（否则 http 下浏览会丢弃 cookie）。
+- 每个 relay 的子域必须写进 `publicHostnames`（不带端口，匹配任意端口），否则 403 `untrusted-host`。
+- **`compat.addressGrants` 必须为 `false`**：代理后所有请求的 TCP 源地址都是 Caddy 容器 IP，
+  一旦开了地址授权，这个 IP 会被记成 grant，等于任何人过代理都免密。
+- 新增 agent：compose 加服务 → `Caddyfile` 加一段子域 → 该 relay 的 `publicHostnames` 加子域。
+- 不要把 Caddy 改成绑非回环地址；要对外必须改成 HTTPS（`tls internal` + 信任 Caddy CA）并保留 Secure。
 
 ## 6. 合并 Host 与角色
 
@@ -192,6 +216,8 @@ docker compose exec dsh-agent node /opt/verify-presets.mjs --home /home/node/.ds
 - agent 里访问平台 502：代理变量没排除 `host.docker.internal`。compose 已把大小写
   `NO_PROXY` 成对覆盖，自行加变量时保持成对。
 - 手机访问 403 `untrusted-host`：把访问用的地址/域名加进 relay 的 `publicHostnames`。
+- 两个页面互相踢下线：Cookie 不区分端口，别再用同 host 的不同端口（`localhost:3443` / `localhost:3444`）；
+  改用 `http://dsh.localhost:8080` / `http://dsh-2.localhost:8080`。
 - 手机只看到 403「Not signed in」：Host 已放行，只是没登录 —— 输入 `DSH_RELAY_PASSWORD`。
 - `dsh: skipping profile bundle ...`：profile 里残留了没挂载的插件，删掉
   `data/dsh-home-agent/profiles/web/package.json` 里对应的 bundle 与 dependency 后重启。

@@ -81,8 +81,12 @@
     # untrusted-host。不带端口 = 该主机名任意端口都匹配。
     publicHostnames:
       - 100.64.0.1
+      # 本机统一入口 Caddy 用的子域（见 deployment/Caddyfile）
+      - dsh.localhost
     compat:
-      addressGrants: true
+      # 代理后所有请求的 TCP 源地址都是 Caddy 容器。地址授权会把这个 IP
+      # 记成 grant，等于任何人过代理都免密，所以必须关。
+      addressGrants: false
       addressGrantTtlMs: 86400000
       plainPort: 0
 

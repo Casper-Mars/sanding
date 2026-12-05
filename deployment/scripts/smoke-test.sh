@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 部署冒烟：三个服务连通性 + 合并 Host 已在驿传注册为 worker。
+# 部署冒烟：各服务连通性 + 本机入口路由 + 合并 Host 已在驿传注册为 worker。
 #
 #   ./scripts/smoke-test.sh
 #
@@ -14,6 +14,7 @@ ECHUAN_PORT="${ECHUAN_PORT:-8721}"
 ECHUAN_HOST="${ECHUAN_BIND:-127.0.0.1}"
 DSH_RELAY_PORT="${DSH_RELAY_PORT:-3443}"
 DSH_SECOND_RELAY_PORT="${DSH_SECOND_RELAY_PORT:-3444}"
+DSH_PORTAL_PORT="${DSH_PORTAL_PORT:-8080}"
 BROWSERLESS_PORT="${BROWSERLESS_PORT:-3000}"
 
 fail=0
@@ -64,6 +65,20 @@ if [ -n "$startup_errors2" ]; then
 else
   ok "dsh-agent-2 启动期无插件加载错误"
 fi
+
+echo "== 2e. 本机入口（Caddy 子域） =="
+for entry in dsh.localhost dsh-2.localhost; do
+  caddy_health=$(curl -s -m 10 "http://${entry}:${DSH_PORTAL_PORT}/relay/health" || true)
+  if printf '%s' "$caddy_health" | grep -q '"service":"dsh-relay"'; then
+    ok "GET http://${entry}:${DSH_PORTAL_PORT}/relay/health → ok"
+  else
+    bad "GET http://${entry}:${DSH_PORTAL_PORT}/relay/health 未返回 dsh-relay 健康响应：${caddy_health:0:120}"
+  fi
+done
+
+echo "== 2f. 本机入口拒绝未知域名 =="
+unknown_code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: nope.localhost' "http://127.0.0.1:${DSH_PORTAL_PORT}/relay/health" || echo 000)
+[ "$unknown_code" = "404" ] && ok "Host: nope.localhost → 404" || bad "Host: nope.localhost → ${unknown_code}（期望 404）"
 
 echo "== 3. browserless（无头 Chromium） =="
 # 所有端点都需要 token；/json/version 是只读的版本探针，能同时验证鉴权与 Chromium 可用。

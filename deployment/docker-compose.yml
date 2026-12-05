@@ -6,6 +6,7 @@
 #   dsh-agent-2 第二个合并 Host：独立 home / relay 端口 / patch，workspace 暂时共用
 #               装进同一个 profile，技能按 preset 隔离；对外只经运行期安装的
 #               dsh-relay（TLS + 密码 + 设备配对），harness 本身只绑回环
+#   caddy       本机统一入口：按子域把每个 agent 的 relay 暴露在同一个 8080 端口
 #   browserless 无头 Chromium：供 agent / 客户端经 CDP(WS) 或 HTTP 调用
 #   smee         smee.io 中继客户端：把 GitHub webhook 送进 dsh-agent 的 /github
 #
@@ -318,6 +319,40 @@ services:
       npx --yes smee-client@5.0.0
       --url ${SMEE_URL:?请在 .env 中设置 SMEE_URL}
       --target ${SMEE_TARGET:-http://127.0.0.1:3080/github}
+    logging: *default-logging
+
+  # ── 本机统一入口：按子域反代各 relay ──────────────────────────────────────
+  # 浏览器 Cookie 不区分端口：同 host 的 :3443 / :3444 共用同一个
+  # dsh_relay_session，登录一个会覆盖另一个（表现为互相踢下线）。
+  # 子域按 Host 隔离 Cookie，因此每个 agent 一个子域。
+  # 只绑回环：供本机桌面浏览器使用；手机仍走 relay 的 3443/3444（TLS）。
+  # 注意：必须独立容器、经 sanding 网络访问 relay；不能共享 netns 或从回环
+  # 连过去，否则 relay 会把代理当成本机操作员（免密）。
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2}
+    container_name: ${DSH_PORTAL_CONTAINER_NAME:-sanding-caddy}
+    restart: unless-stopped
+    depends_on:
+      - dsh-agent
+      - dsh-agent-2
+    ports:
+      - "127.0.0.1:${DSH_PORTAL_PORT:-8080}:8080"
+    volumes:
+      - "./Caddyfile:/etc/caddy/Caddyfile:ro"
+      - "./data/caddy/data:/data"
+      - "./data/caddy/config:/config"
+    # Docker Desktop 会注入宿主代理；不显式清空的话 Caddy 访问 dsh-agent
+    # 会走 host.docker.internal:7890，表现为 502。
+    environment:
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      ALL_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      all_proxy: ""
+      NO_PROXY: "*"
+    networks:
+      - sanding
     logging: *default-logging
 
 networks:

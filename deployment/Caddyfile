@@ -1,0 +1,46 @@
+# 三鼎本机统一入口：一个 agent 一个子域，按 Host 隔离 Cookie。
+#
+# 为什么不是路径前缀：harness 的 /api 与 WebSocket 都是根路径绝对地址，
+# 加 /cto/ 前缀一定会坏。
+# 为什么不是端口：Cookie 作用域只看 host、不看端口。同 host 的 :3443 与 :3444
+# 共用同一个 dsh_relay_session，登录一个就会把另一个覆盖掉（表现为互相踢下线）。
+#
+# 只绑回环（compose 里 127.0.0.1:8080）。http://*.localhost 是浏览器认可的
+# secure context，且回环流量不出机器。relay 上游是 TLS，`Secure` 属性在这里
+# 去掉；一旦把入口绑到非回环地址，必须改回 HTTPS 并保留 Secure。
+#
+# 新增 agent：这里加一个 site 段，并把子域写进该 relay 的 publicHostnames
+# （不带端口即可匹配任意端口）。
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	@host1 host dsh.localhost
+	handle @host1 {
+		reverse_proxy https://dsh-agent:3443 {
+			# relay 的 Host 围栏按 Host 判信任，必须透传原始 Host
+			header_up Host {host}
+			transport http {
+				# relay 用自签证书；Caddy 只在内网连它
+				tls_insecure_skip_verify
+			}
+			# 入口是 http，浏览器会丢弃 Secure cookie；去掉该属性
+			header_down Set-Cookie "(.*); Secure(.*)" "$1$2"
+		}
+	}
+
+	@host2 host dsh-2.localhost
+	handle @host2 {
+		reverse_proxy https://dsh-agent-2:3443 {
+			header_up Host {host}
+			transport http {
+				tls_insecure_skip_verify
+			}
+			header_down Set-Cookie "(.*); Secure(.*)" "$1$2"
+		}
+	}
+
+	respond "unknown host: {host}" 404
+}

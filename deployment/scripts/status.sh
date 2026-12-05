@@ -11,6 +11,7 @@ ECHUAN_PORT="${ECHUAN_PORT:-8721}"
 ECHUAN_HOST="${ECHUAN_BIND:-127.0.0.1}"
 DSH_RELAY_PORT="${DSH_RELAY_PORT:-3443}"
 DSH_SECOND_RELAY_PORT="${DSH_SECOND_RELAY_PORT:-3444}"
+DSH_PORTAL_PORT="${DSH_PORTAL_PORT:-8080}"
 BROWSERLESS_PORT="${BROWSERLESS_PORT:-3000}"
 
 echo "== 容器 =="
@@ -21,6 +22,9 @@ echo "== 端口探活 =="
 printf 'echuan      %s:%s  readyz=%s\n' "$ECHUAN_HOST" "$ECHUAN_PORT" "$(curl -s -o /dev/null -w '%{http_code}' "http://${ECHUAN_HOST}:${ECHUAN_PORT}/readyz" || echo 000)"
 printf 'dsh-agent   127.0.0.1:%s  relay/health=%s\n' "$DSH_RELAY_PORT" "$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:${DSH_RELAY_PORT}/relay/health" || echo 000)"
 printf 'dsh-agent-2 127.0.0.1:%s  relay/health=%s\n' "$DSH_SECOND_RELAY_PORT" "$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:${DSH_SECOND_RELAY_PORT}/relay/health" || echo 000)"
+printf 'caddy       127.0.0.1:%s  dsh.localhost=%s dsh-2.localhost=%s\n' "$DSH_PORTAL_PORT" \
+  "$(curl -s -o /dev/null -w '%{http_code}' "http://dsh.localhost:${DSH_PORTAL_PORT}/relay/health" || echo 000)" \
+  "$(curl -s -o /dev/null -w '%{http_code}' "http://dsh-2.localhost:${DSH_PORTAL_PORT}/relay/health" || echo 000)"
 
 # browserless 所有端点都鉴权；未配置 token 时只提示，不算失败。
 if [ -n "${BROWSERLESS_TOKEN:-}" ]; then
