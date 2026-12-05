@@ -6,7 +6,7 @@ devcontainer CLI、git、gh 等运行时装进镜像；业务插件（dev 领域
 
 | 能力 | 来源 |
 |---|---|
-| dsh + docker CLI + devcontainer CLI（均为客户端）+ git + pnpm + gh | 镜像 |
+| dsh + docker CLI + devcontainer CLI（均为客户端）+ git + pnpm + gh + python3 + python3-venv | 镜像 |
 | `dev-container` 技能、`dsh-agent-dev`（dev 领域 + Leader/Developer/Tester preset） | npm 包 `dsh-agent-dev` |
 | `dsh-agent-base`（基座能力） | npm 包 `dsh-agent-base` |
 | `dsh-echuan`（驿传平台接入） | npm 包 `dsh-echuan` |
@@ -30,6 +30,15 @@ docker build -t dsh-agent-dev:local .
 | `APT_MIRROR` / `APT_SECURITY_MIRROR` | 阿里云 | 构建期 apt 源 |
 | `PNPM_VERSION` | `11.7.0` | corepack 激活的 pnpm 版本（与插件 `packageManager` 一致） |
 | `GH_PROXY` | 空 | 构建期下载 gh 的代理，留空沿用 Docker Desktop 注入的构建代理 |
+
+镜像内的 `python3` / `python3-venv` 随基础镜像 `node:24-bookworm-slim` 走（当前 3.11.x），
+没有 `ARG PYTHON_VERSION` 之类的版本旋钮；**不装系统级 `python3-pip`**，需要 pip 时先建虚拟环境再用 venv 里的 pip：
+
+```bash
+python3 --version                          # Python 3.11.x
+python3 -m venv /tmp/v && /tmp/v/bin/pip --version
+python3 -m pip --version                   # 预期失败：No module named pip
+```
 
 镜像**不含任何凭据**，也不含插件源码。
 
