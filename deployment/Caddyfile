@@ -20,8 +20,9 @@
 	@host1 host dsh.localhost
 	handle @host1 {
 		reverse_proxy https://dsh-agent:3443 {
-			# relay 的 Host 围栏按 Host 判信任，必须透传原始 Host
-			header_up Host {host}
+			# relay 按 Host 判信任，且要求 Origin 的 host:port 与之一致；
+			# 必须用 hostport：{host} 会丢端口，登录时报 origin-mismatch 403。
+			header_up Host {http.request.hostport}
 			transport http {
 				# relay 用自签证书；Caddy 只在内网连它
 				tls_insecure_skip_verify
@@ -34,7 +35,7 @@
 	@host2 host dsh-2.localhost
 	handle @host2 {
 		reverse_proxy https://dsh-agent-2:3443 {
-			header_up Host {host}
+			header_up Host {http.request.hostport}
 			transport http {
 				tls_insecure_skip_verify
 			}

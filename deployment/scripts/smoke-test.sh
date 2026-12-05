@@ -74,6 +74,13 @@ for entry in dsh.localhost dsh-2.localhost; do
   else
     bad "GET http://${entry}:${DSH_PORTAL_PORT}/relay/health 未返回 dsh-relay 健康响应：${caddy_health:0:120}"
   fi
+  # relay 要求 Origin 的 host:port 与 Host 头一致；代理必须透传带端口的 Host。
+  # 用 /relay/health 验（无需登录，且不带 Origin 的 / 会返回 403 Not signed in）。
+  origin_code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 \
+    -H "Origin: http://${entry}:${DSH_PORTAL_PORT}" \
+    "http://${entry}:${DSH_PORTAL_PORT}/relay/health" || echo 000)
+  [ "$origin_code" = "200" ] && ok "GET /relay/health（带 Origin）→ 200" \
+    || bad "GET /relay/health（带 Origin）→ ${origin_code}，检查 Caddy 的 header_up Host 是否带端口"
 done
 
 echo "== 2f. 本机入口拒绝未知域名 =="
