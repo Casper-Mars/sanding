@@ -44,10 +44,10 @@ cp .env.example .env
 | `DSH_SECOND_HOME_DIR` | 第二个 Host 的 dsh home（默认 `./data/dsh-home-agent-2`） |
 | `DSH_SECOND_RELAY_PORT` | 第二个 Host 的 relay 宿主端口（默认 `3444`） |
 | `DSH_MERGED_PLUGIN_SPECS` | 合并 Host 的插件清单（`<name>@<version>`，空格分隔，顺序即安装顺序） |
-| `NPM_REGISTRY` | 插件安装源；指向本地 verdaccio 时写 `http://host.docker.internal:4873` |
+| `NPM_REGISTRY` | 公共包安装源（默认 npmmirror）。`@casper-mars/*` 固定走 GitHub Packages，用 `GH_TOKEN` 认证 |
 | `DOCKER_SOCKET` | 合并 Host 指挥宿主 daemon 的 socket |
 | `DOCKER_PROXY` | devcontainer / 插件访问外网的代理；空 = 直连 |
-| `GH_TOKEN` | GitHub PAT；留空 = 容器内 gh 未登录 |
+| `GH_TOKEN` | GitHub PAT（classic）。gh 登录与 `@casper-mars/*` 拉包共用，scope 需含 `read:packages`；留空 = 都不可用 |
 | `BROWSERLESS_TOKEN` | **必填**，`openssl rand -hex 32` 生成，不要用 `test-token` |
 | `DEEPSEEK_API_KEY` | LLM 凭据（环境层优先，Web 设置页无法覆盖） |
 | `DSH_RELAY_PLUGIN` / `DSH_RELAY_PASSWORD` | relay 插件版本 / 登录密码（≥10 字符） |

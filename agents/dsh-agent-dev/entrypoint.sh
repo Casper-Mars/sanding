@@ -46,14 +46,50 @@ fi
 # pnpm 对「同版本再 add」是幂等的，所以不需要版本比对或排序逻辑。
 # ---------------------------------------------------------------------------
 [ -n "${PLUGIN_SPECS:-}" ] || { echo "[init] 错误: PLUGIN_SPECS 为空" >&2; exit 1; }
-REGISTRY_FLAG=""
-if [ -n "${NPM_REGISTRY:-}" ]; then
-  REGISTRY_FLAG="--registry=$NPM_REGISTRY"
+
+# 2a. npm 凭据与 scoped registry
+#
+# GitHub Packages 的 npm registry 对任何请求都要求认证（public 包也一样），
+# 所以 @casper-mars/* 必须带 token；其余包仍走 NPM_REGISTRY（公共镜像）。
+# npm/pnpm 的 scoped registry 优先级高于 --registry 参数，因此只加 scoped 两行即可，
+# 不需要把 NPM_REGISTRY 改成 GitHub Packages（那样 @deepseek-ai/* 等会全部装不到）。
+# 整体重写 /root/.npmrc，保证幂等（镜像里只有 registry 一行）。
+DEFAULT_REGISTRY="${NPM_REGISTRY:-https://registry.npmmirror.com}"
+if [ -n "${GH_PAT_TOKEN:-}" ]; then
+  {
+    printf 'registry=%s\n' "$DEFAULT_REGISTRY"
+    printf '@casper-mars:registry=https://npm.pkg.github.com\n'
+    printf '//npm.pkg.github.com/:_authToken=%s\n' "$GH_PAT_TOKEN"
+  } > /root/.npmrc
+  log "已写入 /root/.npmrc：@casper-mars → GitHub Packages（token 来自 GH_TOKEN）"
+else
+  printf 'registry=%s\n' "$DEFAULT_REGISTRY" > /root/.npmrc
+  log "提示: 未提供 GH_TOKEN，@casper-mars/* 将无法从 GitHub Packages 安装"
 fi
+
+REGISTRY_FLAG="--registry=$DEFAULT_REGISTRY"
+
+# 启动时联网装插件，外网抖动不应让容器起不来：失败重试 3 次（5s 间隔）。
+install_spec() {
+  attempt=1
+  while [ "$attempt" -le 3 ]; do
+    # shellcheck disable=SC2086  # REGISTRY_FLAG 不含空格，但保持与旧调用一致
+    if dsh plugin --profile "$PROFILE" add "$1" $REGISTRY_FLAG; then
+      return 0
+    fi
+    if [ "$attempt" -eq 3 ]; then
+      log "错误: 安装失败（已重试 3 次）：$1"
+      return 1
+    fi
+    attempt=$((attempt + 1))
+    log "安装失败，${attempt} 次重试：$1"
+    sleep 5
+  done
+}
+
 for spec in $PLUGIN_SPECS; do
-  log "安装 $spec ${NPM_REGISTRY:+（registry=${NPM_REGISTRY}）}"
-  # shellcheck disable=SC2086  # REGISTRY_FLAG 为空时不应传空参数
-  dsh plugin --profile "$PROFILE" add "$spec" $REGISTRY_FLAG
+  log "安装 $spec（registry=${DEFAULT_REGISTRY}）"
+  install_spec "$spec" || exit 1
 done
 
 # ---------------------------------------------------------------------------
