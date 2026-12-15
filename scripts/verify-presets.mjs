@@ -22,22 +22,33 @@ import { dirname, join, resolve } from 'node:path'
 /** 期望的 preset → 技能清单（与三个包的 assets 清单一一对应）。 */
 export const EXPECTED = {
   cto: [
-    'architect-tech-spec', 'cto-adr', 'cto-arch-review', 'cto-code-review', 'cto-harness-audit',
-    'cto-incident-review', 'cto-security-review', 'cto-standards', 'cto-tech-debt', 'dev-task-plan',
+    'architect-tech-spec', 'cto-adr', 'cto-arch-review', 'cto-brief', 'cto-code-review',
+    'cto-harness-audit', 'cto-incident-review', 'cto-security-review', 'cto-standards',
+    'cto-tech-debt', 'dev-task-plan', 'maintainer',
   ],
   pm: [
-    'pm-competitive', 'pm-discovery', 'pm-handoff', 'pm-launch', 'pm-metrics',
+    'pm-brief', 'pm-competitive', 'pm-discovery', 'pm-handoff', 'pm-launch', 'pm-metrics',
     'pm-prd', 'pm-prioritize', 'pm-repo-ops', 'pm-retro', 'pm-stakeholder',
+  ],
+  uiux: [
+    'uiux-design-review', 'uiux-design-system', 'uiux-discovery', 'uiux-frontend-design',
+    'uiux-handoff', 'uiux-pro', 'uiux-prototype', 'uiux-wireframe',
   ],
   'dev-leader': [
     'dev-dispatch-contract', 'dev-environment', 'dev-quality-gate', 'dev-release', 'dev-retro', 'dev-worktree-git',
   ],
   'dev-developer': [
     'dev-code-review', 'dev-environment', 'dev-implementation-plan', 'dev-observability',
-    'dev-role-developer', 'dev-systematic-debugging', 'dev-test-strategy',
+    'dev-quality-gate', 'dev-systematic-debugging', 'dev-ui-verify',
+    'go', 'harmony-arkts', 'node-ts', 'python', 'react', 'react-ui',
   ],
   'dev-tester': [
-    'dev-environment', 'dev-quality-gate', 'dev-role-tester', 'dev-test-strategy',
+    'dev-environment', 'dev-quality-gate', 'dev-ui-review', 'dev-ui-verify',
+    'go', 'harmony-arkts', 'node-ts', 'python', 'react', 'react-ui',
+  ],
+  'dev-reviewer': [
+    'dev-code-review', 'dev-environment',
+    'go', 'harmony-arkts', 'node-ts', 'python', 'react', 'react-ui',
   ],
 }
 
@@ -51,22 +62,30 @@ export const SHARED = ['dev-environment']
  * 允许出现在宿主层的技能（基础设施插件自带，不属于任何角色）。
  * 角色技能必须全部在 preset 层；宿主层只允许这里列出的。
  */
-export const ALLOWED_GLOBAL_SKILLS = ['echuan-task-execution']
+export const ALLOWED_GLOBAL_SKILLS = [
+  'echuan-task-execution', 'echuan-project-setup', 'github', 'office', 'office-docx', 'office-pptx', 'office-xlsx',
+]
 
 /** 每个 preset 期望的权限预设名。 */
 export const EXPECTED_PERMISSION = {
   cto: 'workspace-write',
   pm: 'workspace-write',
+  uiux: 'workspace-write',
   'dev-leader': 'danger-full-access',
   'dev-developer': 'danger-full-access',
   'dev-tester': 'danger-full-access',
+  'dev-reviewer': 'danger-full-access',
 }
 
 /** 每个 preset 的人设标记（用于确认人设没有串味）。 */
 export const PERSONA_MARKERS = {
   cto: 'CTO',
   pm: '产品经理',
+  uiux: 'UI/UX',
   'dev-leader': 'Leader',
+  'dev-developer': 'Developer',
+  'dev-tester': 'Tester',
+  'dev-reviewer': 'Reviewer',
 }
 
 /** 解析参数。 */
