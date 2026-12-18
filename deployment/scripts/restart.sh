@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # 强制重启：删除本地镜像 → 重新拉取 → 重建容器 → 等 healthy。
 #
-# 默认只处理 echuan；目前支持从 registry 拉取的服务：
-#   echuan / browserless
-# dsh-agent 是本地构建镜像（dsh-agent-dev:local），不能走这个脚本，请用 ./scripts/up.sh --build。
+# 默认只处理 echuan；支持从 registry 拉取的服务：
+#   echuan / browserless / dsh-agent（dsh-agent-dev:local 镜像来自 ACR）
 #
 # 用法：
 #   ./scripts/restart.sh                 # 强制重启 echuan
 #   ./scripts/restart.sh browserless     # 强制重启 browserless
-#   ./scripts/restart.sh --all           # echuan + browserless
+#   ./scripts/restart.sh dsh-agent       # 强制重启合并 Host（会中断所有角色会话）
+#   ./scripts/restart.sh --all           # echuan + browserless + dsh-agent
 #   ./scripts/restart.sh --yes echuan    # 跳过确认
 #   ./scripts/restart.sh --dry-run       # 只打印将要执行的命令，不删不拉
 #
@@ -26,7 +26,7 @@ for arg in "$@"; do
   case "$arg" in
     -y|--yes) YES=1 ;;
     --dry-run) DRY=1 ;;
-    --all) TARGETS=(echuan browserless) ;;
+    --all) TARGETS=(echuan browserless dsh-agent) ;;
     -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) TARGETS+=("$arg") ;;
   esac
@@ -37,10 +37,10 @@ fi
 
 for svc in "${TARGETS[@]}"; do
   case "$svc" in
-    echuan|browserless) ;;
+    echuan|browserless|dsh-agent) ;;
     *)
       echo "不支持的服务：$svc" >&2
-      echo "只支持 echuan / browserless；dsh-agent 是本地构建镜像，请用 ./scripts/up.sh --build" >&2
+      echo "只支持 echuan / browserless / dsh-agent" >&2
       exit 2
       ;;
   esac

@@ -2,8 +2,8 @@
 # 拉起三鼎全部服务（驿传 + 合并 Host + browserless），并等到 healthy。
 #
 #   ./scripts/up.sh              # 用已有镜像启动（缺镜像时 compose 自动拉）
-#   ./scripts/up.sh --pull       # 先拉取 ACR 上的 echuan:latest 再启动
-#   ./scripts/up.sh --build      # 用本地源码重建 echuan 镜像再启动
+#   ./scripts/up.sh --pull       # 先拉取 ACR 上的 echuan / dsh-agent-dev:latest 再启动
+#   ./scripts/up.sh --build      # 用本地源码重建 echuan / dsh-agent-dev 镜像再启动
 #
 # 依赖：宿主机 docker、docker compose v2。
 # 私有 ACR 需先登录一次：docker login registry.cn-hangzhou.aliyuncs.com
@@ -33,11 +33,11 @@ fi
 echo "== 启动（项目名 $(grep -E '^COMPOSE_PROJECT_NAME=' .env | cut -d= -f2 || echo sanding)） =="
 
 if [ "$BUILD" -eq 1 ]; then
-  echo "== 本地构建 echuan 镜像（源码 $(grep -E '^ECHUAN_SRC=' .env | cut -d= -f2-)） =="
-  "${COMPOSE[@]}" build echuan
+  echo "== 本地构建镜像（echuan: $(grep -E '^ECHUAN_SRC=' .env | cut -d= -f2-)；dsh-agent: $(grep -E '^DSH_DEV_SRC=' .env | cut -d= -f2-)） =="
+  "${COMPOSE[@]}" build echuan dsh-agent
 elif [ "$PULL" -eq 1 ]; then
-  echo "== 拉取 echuan 镜像（私有仓库，需先 docker login） =="
-  "${COMPOSE[@]}" pull echuan
+  echo "== 拉取 echuan / dsh-agent-dev 镜像（私有仓库，需先 docker login） =="
+  "${COMPOSE[@]}" pull echuan dsh-agent
 fi
 
 "${COMPOSE[@]}" up -d ${passthru[@]+"${passthru[@]}"}

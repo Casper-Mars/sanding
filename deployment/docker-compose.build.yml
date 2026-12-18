@@ -32,3 +32,13 @@ services:
         https_proxy: ${DOCKER_BUILD_HTTPS_PROXY:-}
         ALL_PROXY: ${DOCKER_BUILD_ALL_PROXY:-}
         all_proxy: ${DOCKER_BUILD_ALL_PROXY:-}
+
+  dsh-agent:
+    build:
+      context: ${DSH_DEV_SRC:-../agents/dsh-agent-dev}
+      dockerfile: Dockerfile
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+        DSH_VERSION: ${DSH_VERSION:?set DSH_VERSION in deployment/.env}
+        GH_VERSION: ${GH_VERSION:-2.95.0}
+        GH_PROXY: ${DOCKER_PROXY:-}

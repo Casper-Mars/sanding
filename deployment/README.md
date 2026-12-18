@@ -4,9 +4,9 @@
 
 | compose 服务 | 容器名 | 镜像 | 宿主端口 | 作用 |
 | --- | --- | --- | --- | --- |
-| `echuan` | `echuan` | `echuan:local` | `127.0.0.1:8721` → 8720 | 驿传平台：状态唯一真相源 |
-| `dsh-agent` | `dsh-agent` | `dsh-agent-dev:local` | `0.0.0.0:3443`（TLS，relay） | **合并 Host #1**：cto / pm / dev 三个角色包同 profile，对外只经 `dsh-relay` |
-| `dsh-agent-2` | `dsh-agent-2` | `dsh-agent-dev:local` | `0.0.0.0:3444`（TLS，relay） | **合并 Host #2**：第二个 worker，与 #1 并行跑不同项目；独立 home / patch，workspace 暂时共用 |
+| `echuan` | `echuan` | `echuan:latest`（ACR） | `127.0.0.1:8721` → 8720 | 驿传平台：状态唯一真相源 |
+| `dsh-agent` | `dsh-agent` | `dsh-agent-dev:latest`（ACR） | `0.0.0.0:3443`（TLS，relay） | **合并 Host #1**：cto / pm / dev 三个角色包同 profile，对外只经 `dsh-relay` |
+| `dsh-agent-2` | `dsh-agent-2` | `dsh-agent-dev:latest`（ACR） | `0.0.0.0:3444`（TLS，relay） | **合并 Host #2**：第二个 worker，与 #1 并行跑不同项目；独立 home / patch，workspace 暂时共用 |
 | `browserless` | `browserless` | `ghcr.io/browserless/chromium` | `127.0.0.1:3000` → 3000 | 无头 Chromium：CDP / HTTP 供 agent 调用 |
 | `caddy` | `sanding-caddy` | `caddy:2` | `127.0.0.1:8080` / `100.64.0.1:8080` → 8080 | 本机与手机统一入口：按子域反代各 relay |
 
@@ -21,7 +21,8 @@
 
 宿主机上需要（路径写在 `.env`）：
 
-- 源码：`ECHUAN_SRC`（同级仓库）+ `DSH_DEV_SRC`（本仓库 `agents/dsh-agent-dev`）
+- 源码（仅本地构建覆盖层需要）：`ECHUAN_SRC`（同级仓库）+ `DSH_DEV_SRC`（本仓库 `agents/dsh-agent-dev`）
+- 镜像默认从 **阿里云 ACR** 拉取：`echuan:latest` 与 `dsh-agent-dev:latest`，均由各自 GitHub Actions 在 main 合并后构建推送
 - **不需要宿主插件源码**：插件在容器启动时按 `.env` 的 `DSH_MERGED_PLUGIN_SPECS` 从 npm registry 装进 profile
 - `browserless` 不构建镜像，只需能拉 `ghcr.io/browserless/chromium`
 
@@ -35,7 +36,8 @@ cp .env.example .env
 
 | 变量 | 说明 |
 | --- | --- |
-| `ECHUAN_SRC` / `DSH_DEV_SRC` | 两个镜像的构建上下文 |
+| `ECHUAN_SRC` / `DSH_DEV_SRC` | 两个镜像的构建上下文（仅 `--build` 本地构建用） |
+| `ECHUAN_IMAGE` / `DSH_MERGED_IMAGE` | 两个镜像地址（默认指向 ACR 的 latest） |
 | `HOST_PROJECT_PATH` | agent 共享工作区（挂 `/workspace`） |
 | `ECHUAN_DATA_DIR` | 驿传 SQLite / objects / workspaces 宿主目录（默认 `./echuan/data`） |
 | `DSH_MERGED_HOME_DIR` | 合并 Host 的 dsh home（默认 `./data/dsh-home-agent`） |
@@ -58,10 +60,11 @@ cp .env.example .env
 
 ```bash
 ./scripts/up.sh                # 启动并等到 healthy（缺镜像时自动拉）
-./scripts/up.sh --pull         # 先拉 ACR 上的 echuan:latest 再启动（升级用）
-./scripts/up.sh --build        # 用本地源码重建 echuan 再启动（开发用）
+./scripts/up.sh --pull         # 先拉 ACR 上的 echuan / dsh-agent-dev:latest 再启动（升级用）
+./scripts/up.sh --build        # 用本地源码重建 echuan / dsh-agent-dev 再启动（开发用）
 ./scripts/restart.sh           # 强制重启 echuan：删本地镜像 → 重拉 → 重建
-./scripts/restart.sh --all     # 同上，echuan + browserless
+./scripts/restart.sh dsh-agent # 同上，重启合并 Host（会中断所有角色会话）
+./scripts/restart.sh --all     # 同上，echuan + browserless + dsh-agent
 ./scripts/down.sh              # 停止并移除容器（数据保留）
 ./scripts/status.sh            # 容器状态 + 端口探活 + 已注册 worker
 ./scripts/smoke-test.sh        # 冒烟：readyz、relay health、browserless、worker 注册
@@ -70,13 +73,17 @@ docker compose logs -f --tail=100 dsh-agent
 docker compose up -d echuan    # 只更新某个服务（不重新拉镜像）
 ```
 
-`restart.sh` 只处理从 registry 拉取的服务（`echuan` / `browserless`），会先停容器、删本地镜像、
-再 pull 和重建；`dsh-agent` 是本地构建镜像，不走这个脚本，用 `./scripts/up.sh --build`。
+`restart.sh` 处理从 registry 拉取的服务（`echuan` / `browserless` / `dsh-agent`），会先停容器、删本地镜像、
+再 pull 和重建。
 
-### 3.1 echuan 镜像来源
+### 3.1 镜像来源（ACR）
 
-默认从 **阿里云 ACR** 拉取：`registry.cn-hangzhou.aliyuncs.com/sanding/echuan:latest`。
-镜像由 echuan 仓库的 GitHub Actions 在每次合并进 `main` 后自动构建推送（amd64 + arm64 双架构）。
+默认从 **阿里云 ACR** 拉取（同一命名空间 `sanding`）：
+
+- `registry.cn-hangzhou.aliyuncs.com/sanding/echuan:latest`：由 echuan 仓库的 GitHub Actions 在每次合并进 `main` 后自动构建推送。
+- `registry.cn-hangzhou.aliyuncs.com/sanding/dsh-agent-dev:latest`：由本仓库的 GitHub Actions（`.github/workflows/docker-publish.yml`）在 `agents/dsh-agent-dev/**` 合并进 `main` 后自动构建推送。
+
+两者均为 amd64 + arm64 双架构；流水线失败会自动创建 `bug` 标签的 issue。
 
 仓库是私有的，宿主机要先登录一次（凭证存进 Docker keychain，之后不用再输）：
 
@@ -89,11 +96,11 @@ docker login registry.cn-hangzhou.aliyuncs.com   # 用户名=阿里云账号，�
 ```bash
 ./scripts/up.sh --build
 # 等价于：
-docker compose -f docker-compose.yml -f docker-compose.build.yml build echuan
-docker compose -f docker-compose.yml -f docker-compose.build.yml up -d echuan
+docker compose -f docker-compose.yml -f docker-compose.build.yml build echuan dsh-agent
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d echuan dsh-agent
 ```
 
-本地构建会占用同名 tag（`ECHUAN_IMAGE`），下次 `./scripts/up.sh --pull` 拉回仓库版本即还原。
+本地构建会占用同名 tag（`ECHUAN_IMAGE` / `DSH_MERGED_IMAGE`），下次 `./scripts/up.sh --pull` 拉回仓库版本即还原。
 
 > 如果以前起过旧三台 / 控制面，第一次用新 compose 会报 orphan containers：
 > `docker compose up -d --remove-orphans` 清掉即可。它们都是 bind mount，删容器不丢数据。

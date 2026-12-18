@@ -171,15 +171,10 @@ services:
   # 三个角色包装进同一个 profile：技能在各自 preset 层、persona 按 preset id 门控。
   # 派单只下发 kind；kit 按本机 worker.presetByKind 解析 preset，再按 项目号:preset 建会话。
   dsh-agent:
-    image: ${DSH_MERGED_IMAGE:-dsh-agent-dev:local}
-    build:
-      context: ${DSH_DEV_SRC:-../agents/dsh-agent-dev}
-      dockerfile: Dockerfile
-      args:
-        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
-        DSH_VERSION: ${DSH_VERSION:?set DSH_VERSION in deployment/.env}
-        GH_VERSION: ${GH_VERSION:-2.95.0}
-        GH_PROXY: ${DOCKER_PROXY:-}
+    # 镜像来自阿里云 ACR（GitHub Actions 在 main 合并后构建并推送双架构 latest）。
+    # 需要改本地代码即部署时用构建覆盖层：
+    #   docker compose -f docker-compose.yml -f docker-compose.build.yml build dsh-agent
+    image: ${DSH_MERGED_IMAGE:-registry.cn-hangzhou.aliyuncs.com/sanding/dsh-agent-dev:latest}
     container_name: ${DSH_MERGED_CONTAINER_NAME:-dsh-agent}
     restart: unless-stopped
     depends_on:
