@@ -1,0 +1,163 @@
+name: docker publish (ACR)
+
+# 合并进 main 就构建 dsh-agent-dev 镜像并推送到阿里云 ACR（与 echuan 同一命名空间）。
+# 参考 echuan 仓库的 docker-publish.yml；只在本仓库 agents/dsh-agent-dev/** 变化时触发。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'agents/dsh-agent-dev/**'
+      - '.github/workflows/docker-publish.yml'
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: '目标架构（amd64 / arm64 / 逗号分隔多架构）'
+        required: false
+        default: 'linux/amd64,linux/arm64'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ACR_REGISTRY: ${{ vars.ACR_REGISTRY }}
+  ACR_NAMESPACE: ${{ vars.ACR_NAMESPACE }}
+  ACR_REPO: ${{ vars.ACR_REPO || 'dsh-agent-dev' }}
+  DSH_VERSION: ${{ vars.DSH_VERSION || '0.2.2-rc.5' }}
+  GH_VERSION: ${{ vars.GH_VERSION || '2.95.0' }}
+
+jobs:
+  build:
+    name: build & push
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: vars
+        run: |
+          set -euo pipefail
+          echo "version=$(git describe --tags --always 2>/dev/null || echo dev)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "platform=${{ inputs.platform || 'linux/amd64,linux/arm64' }}" >> "$GITHUB_OUTPUT"
+
+      - name: Guard registry config
+        env:
+          ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -n "${ACR_REGISTRY:-}" ] || missing="$missing vars.ACR_REGISTRY"
+          [ -n "${ACR_NAMESPACE:-}" ] || missing="$missing vars.ACR_NAMESPACE"
+          [ -n "${ACR_USERNAME:-}" ] || missing="$missing secrets.ACR_USERNAME"
+          [ -n "${ACR_PASSWORD:-}" ] || missing="$missing secrets.ACR_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::缺少配置:$missing"
+            exit 1
+          fi
+          echo "registry: ${ACR_REGISTRY}/${ACR_NAMESPACE}/${ACR_REPO}"
+          echo "dsh version: ${DSH_VERSION}, gh version: ${GH_VERSION}"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to ACR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.ACR_REGISTRY }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.ACR_REGISTRY }}/${{ env.ACR_NAMESPACE }}/${{ env.ACR_REPO }}
+          tags: |
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=dsh-agent-dev
+            org.opencontainers.image.description=三鼎合并 Host 镜像（dsh + docker/devcontainer CLI + gh）
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.vars.outputs.version }}
+
+      - name: Build & push
+        uses: docker/build-push-action@v6
+        with:
+          context: ./agents/dsh-agent-dev
+          file: ./agents/dsh-agent-dev/Dockerfile
+          platforms: ${{ steps.vars.outputs.platform }}
+          push: true
+          # ACR 控制台对 buildx 默认的 provenance/attestation 产物兼容性差
+          # （镜像大小显示为 0 或空），显式关掉，输出标准 manifest v2 schema2。
+          provenance: false
+          sbom: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            DSH_VERSION=${{ env.DSH_VERSION }}
+            GH_VERSION=${{ env.GH_VERSION }}
+            NPM_REGISTRY=https://registry.npmmirror.com
+            APT_MIRROR=http://mirrors.aliyun.com/debian
+            APT_SECURITY_MIRROR=http://mirrors.aliyun.com/debian-security
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Summary
+        run: |
+          {
+            echo "### 已推送镜像"
+            echo
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            echo '```'
+            echo "- version: \`${{ steps.vars.outputs.version }}\`"
+            echo "- commit: \`${{ steps.vars.outputs.commit }}\`"
+            echo "- dsh: \`${DSH_VERSION}\`"
+            echo "- platform: \`${{ steps.vars.outputs.platform }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  notify-failure:
+    name: 创建失败 issue
+    needs: [build]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+
+    steps:
+      - name: Create bug issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="[CI] dsh-agent-dev 镜像构建失败 · ${GITHUB_REF_NAME:-main} @ ${GITHUB_SHA:0:7}"
+          body="$(cat <<EOF
+          GitHub Actions 流水线失败，自动创建此 issue。
+
+          - 工作流：${{ github.workflow }}
+          - 事件：${{ github.event_name }}
+          - 分支：\`${GITHUB_REF_NAME}\`
+          - 提交：\`${GITHUB_SHA}\`
+          - 触发者：\`${{ github.actor }}\`
+          - 运行记录：${RUN_URL}
+
+          请查看运行日志定位失败原因（构建失败、推送失败、配置缺失等均会触发本 issue）。
+          EOF
+          )"
+          gh label create bug --repo "$GH_REPO" --color d73a4a --description "Something isn't working" 2>/dev/null || true
+          gh issue create --repo "$GH_REPO" --title "$title" --label bug --body "$body"
