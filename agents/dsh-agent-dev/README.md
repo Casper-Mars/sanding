@@ -1,7 +1,6 @@
 # dsh-agent-dev
 
-开发用 Agent 镜像：以 [`dsh-agent-devcontainer`](../../../dsh-agent-devcontainer) 为基础，把 dsh、docker CLI、
-devcontainer CLI、git、gh 等运行时装进镜像；业务插件（dev 领域、驿传接入、浏览器工具）**不进镜像**，
+开发用 Agent 镜像：把 dsh、docker CLI、devcontainer CLI、git、gh 等运行时装进镜像；业务插件（dev 领域、驿传接入、浏览器工具）**不进镜像**，
 容器启动时按 `PLUGIN_SPECS` 从 npm registry 装进 profile。
 
 | 能力 | 来源 |

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# dsh-agent-dev 镜像（开发 Agent）：dsh-agent-devcontainer 的能力 + 启动时从 npm 安装 dsh 插件
+# dsh-agent-dev 镜像（开发 Agent）：dsh 运行时 + docker/devcontainer CLI，启动时从 npm 安装 dsh 插件
 #
 # 设计边界（重要）：
 #   1. 镜像【不包含】任何业务插件。插件在容器启动时由入口脚本按 PLUGIN_SPECS
