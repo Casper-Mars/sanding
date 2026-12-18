@@ -10,7 +10,7 @@
  *   DSH_HOME=<profile 所在目录> DSH_PROFILE=<profile 名> node scripts/verify-presets.mjs
  *   node scripts/verify-presets.mjs --home /tmp/dsh-all --profile v3
  *
- * 前置：该 profile 已安装 dsh-agent-base + dsh-agent-cto + dsh-agent-pm + dsh-agent-dev，
+ * 前置：该 profile 已安装 dsh-agent-base + dsh-dev-company，
  *      且 profile 的 cordis.patch.yml 把 agent-preset-registry.default 覆盖为 cto。
  *
  * 退出码：全 PASS 为 0，任一 FAIL 为 1。

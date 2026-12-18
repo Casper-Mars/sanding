@@ -9,28 +9,24 @@ https://ecn3asgw8dff.feishu.cn/wiki/H5m4wpOFoiu3Wvk6JAYc7ZMcnsd
 
 ## 本仓库是什么
 
-**以部署为主，含两个 Agent 镜像的源码。** `agents/dsh-agent-base`（cto / pm 共用，角色由插件清单决定）与 `agents/dsh-agent-dev`，其余组件各自独立成仓：
+**以部署为主，含合并 Host 的 Agent 镜像源码。** 镜像源码在 `agents/dsh-agent-dev`，其余组件各自独立成仓：
 
-| 服务 | 角色 | 仓库 |
+| 服务 | 角色 | 来源 |
 | --- | --- | --- |
-| `echuan` | 驿传平台（协调面：需求/方案/任务/交付/待办/审计） | `../echuan_v2` |
-| `cto-agent` | CTO Agent（dsh-agent-base 镜像 + cto 插件组） | `agents/dsh-agent-base`（本仓库） |
-| `pm-agent` | 产品经理 Agent（同一镜像 + pm 插件组） | `agents/dsh-agent-base`（本仓库） |
-| `dev-agent` | 开发 Agent（dsh + 插件 + docker/devcontainer） | `agents/dsh-agent-dev`（本仓库） |
-| `dsh-web-control` | Web 控制面：一个界面管 cto / pm / dev（开发预览，非 compose 服务） | `../dsh-web-control` |
+| `echuan` | 驿传平台（协调面：需求/方案/任务/交付/待办/审计） | `../echuan_v2`（镜像由 ACR 拉取） |
+| `dsh-agent` | 合并 Host：cto / pm / dev 三类角色同 profile，经 `dsh-relay` 对外 | `agents/dsh-agent-dev`（本仓库） |
+| `dsh-agent-2` | 第二个合并 Host（并行 worker） | 同上 |
+| `browserless` | 无头 Chromium（CDP / HTTP） | 官方镜像 |
+| `caddy` | 本机统一入口（子域反代各 relay） | 官方镜像 |
 
-Web 控制面（`dsh-web-control`）是**可选组件**：不在本仓库，也不进 `deployment` 的 compose，
-而是宿主上独立起的进程，通过三个 Agent 的宿主回环端口接入，只做接入 / 路由 / 呈现 / 审计。
-任务编排、重试与验收仍归驿传。启动方式见
-[deployment/README.md](deployment/README.md#6-web-控制面可选开发态)。
+部署说明与配置见 [deployment/README.md](deployment/README.md)。
 
 ## 目录
 
 ```
 sanding/
 ├── agents/
-│   ├── dsh-agent-base/  # 角色 Agent 基座镜像（cto / pm 共用；examples/ 是部署示例）
-│   └── dsh-agent-dev/   # 开发 Agent 镜像（含 docker / devcontainer / gh）
+│   └── dsh-agent-dev/   # 合并 Host 镜像（dsh + docker/devcontainer CLI + gh）
 └── deployment/          # 统一 docker compose 部署
     ├── docker-compose.yml
     ├── .env.example     # 配置模板（.env 本机私有，已 git 忽略）
