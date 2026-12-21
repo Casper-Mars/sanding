@@ -4,8 +4,8 @@
 
 | compose 服务 | 容器名 | 镜像 | 宿主端口 | 作用 |
 | --- | --- | --- | --- | --- |
-| `echuan` | `echuan` | `echuan:latest`（ACR） | `127.0.0.1:8721` → 8720 | 驿传平台：状态唯一真相源 |
-| `dsh-agent` | `dsh-agent` | `dsh-agent-dev:latest`（ACR） | `0.0.0.0:3443`（TLS，relay） | **合并 Host #1**：cto / pm / dev 三个角色包同 profile，对外只经 `dsh-relay` |
+| `echuan` | `echuan` | `echuan:latest`（ACR） | `127.0.0.1:8721` → 8720 | 驿传平台（历史服务；kit 已下线，WorkItem 已内嵌到 dsh-dev-company） |
+| `dsh-agent` | `dsh-agent` | `dsh-agent-dev:latest`（ACR） | `0.0.0.0:3443`（TLS，relay） | **合并 Host**：`@casper-mars/dsh-dev-company` 角色包（7 preset）+ 内嵌 WorkItem 链路，对外只经 `dsh-relay` |
 | `dsh-agent-2` | `dsh-agent-2` | `dsh-agent-dev:latest`（ACR） | `0.0.0.0:3444`（TLS，relay） | **合并 Host #2**：第二个 worker，与 #1 并行跑不同项目；独立 home / patch，workspace 暂时共用 |
 | `browserless` | `browserless` | `ghcr.io/browserless/chromium` | `127.0.0.1:3000` → 3000 | 无头 Chromium：CDP / HTTP 供 agent 调用 |
 | `caddy` | `sanding-caddy` | `caddy:2` | `127.0.0.1:8080` / `100.64.0.1:8080` → 8080 | 本机与手机统一入口：按子域反代各 relay |
@@ -52,6 +52,8 @@ cp .env.example .env
 | `GH_TOKEN` | GitHub PAT（classic）。gh 登录与 `@casper-mars/*` 拉包共用，scope 需含 `read:packages`；留空 = 都不可用 |
 | `BROWSERLESS_TOKEN` | **必填**，`openssl rand -hex 32` 生成，不要用 `test-token` |
 | `DEEPSEEK_API_KEY` | LLM 凭据（环境层优先，Web 设置页无法覆盖） |
+| `ECHUAN_IM_APP_ID` / `ECHUAN_IM_APP_SECRET` / `ECHUAN_IM_CHAT_IDS` / `ECHUAN_IM_DOC_FOLDER` | 飞书凭据；dev-company 的审核卡片复用这组配置（`ECHUAN_IM_ENABLED=false` 关闭驿传平台自带飞书，避免与 dev-company 抢同一条长连接） |
+| `DEV_COMPANY_IM_ENABLED` | 是否启用 dev-company 的飞书审核卡片 / 回调长连接 / 文档导入（默认 `true`） |
 | `DSH_RELAY_PLUGIN` / `DSH_RELAY_PASSWORD` | relay 插件版本 / 登录密码（≥10 字符） |
 
 `.env`、`data/`、`secrets/` 都在 `.gitignore` 里，不会进仓。
@@ -66,8 +68,8 @@ cp .env.example .env
 ./scripts/restart.sh dsh-agent # 同上，重启合并 Host（会中断所有角色会话）
 ./scripts/restart.sh --all     # 同上，echuan + browserless + dsh-agent
 ./scripts/down.sh              # 停止并移除容器（数据保留）
-./scripts/status.sh            # 容器状态 + 端口探活 + 已注册 worker
-./scripts/smoke-test.sh        # 冒烟：readyz、relay health、browserless、worker 注册
+./scripts/status.sh            # 容器状态 + 端口探活 + dev-company 工单链路
+./scripts/smoke-test.sh        # 冒烟：readyz、relay health、browserless、dev-company 配置
 
 docker compose logs -f --tail=100 dsh-agent
 docker compose up -d echuan    # 只更新某个服务（不重新拉镜像）
@@ -181,7 +183,15 @@ Caddy 按**子域**隔离 Cookie，本机与手机走同一个入口：
 
 ## 6. 合并 Host 与角色
 
-三个角色包（`dsh-agent-cto` / `dsh-agent-pm` / `dsh-agent-dev`）装进同一个 profile。
+角色统一由单包 `@casper-mars/dsh-dev-company` 提供（7 个 preset：cto / pm / uiux / dev-leader / dev-developer / dev-tester / dev-reviewer）。
+Product / Project / WorkItem / 审核 / 调度的 echuan 能力已内嵌在该包，**不再安装 `@casper-mars/dsh-echuan` kit**（`DSH_MERGED_PLUGIN_SPECS` 里已移除，profile 里的旧 bundle 也已显式 `dsh plugin remove`）。
+
+WorkItem 配置写在 `agents/dsh-agent.patch.yml` 的 `dev-domain` 行：`rolePreset`（cto→cto、pm→pm、uiux→uiux、dev→dev-leader）、`lease_ttl`、`max_attempts`、`files_dir`、`store_path`、`tick_interval`、`im`。飞书 `im.*` 通过 `!!js process.env.*` 从容器环境变量取值（复用 `.env` 的 `ECHUAN_IM_*` 凭据，开关为 `DEV_COMPANY_IM_ENABLED`）。
+
+- 工单库与文件：`/workspace/.dev-company/dev-company.sqlite`、`/workspace/.dev-company/files/`。
+- Web 入口：宿主 UI 左侧「研发公司」面板（产品 / 项目 / 看板 / WorkItem 详情 / 收件箱）。
+- 飞书：`im.enabled=true` 时长连接只订阅 `card.action.trigger`；轮询 `in_review` 发审核卡片。
+- 注意：飞书域名必须走直连（`NO_PROXY` 已加入 `open.feishu.cn,.feishu.cn,larksuite.com,.larksuite.com`）——axios 走 HTTP 代理访问 HTTPS 会报 `Protocol "https:" not supported`。
 
 ### 6.1 第二个 worker（dsh-agent-2）
 
@@ -195,9 +205,8 @@ Caddy 按**子域**隔离 Cookie，本机与手机走同一个入口：
 
 - **必须**在 `agents/dsh-agent.patch.yml` 覆盖 `agent-preset-registry.default: cto`
   （三个包各带一份 insert，最后一个 bundle 的 default 胜出，实测是 pm）。
-- 派单只下发 `kind`；kit 按 `worker.presetByKind` 在本机解析 preset（默认
-  `requirement=pm, design=cto, uiux-design=uiux, breakdown=cto, dev=dev-leader`），再按 `项目号:preset` 建会话。
-  新增角色只改这一处 + 装好 preset，平台零改动。
+- 内嵌调度按 WorkItem 的 `to` + `project_id` 路由，会话 ID 为 `<project_id>--<preset_id>`；`rolePreset` 映射决定角色用哪个 preset。
+  新增角色改 `rolePreset` 一行 + 装好 preset。
 
 验收（容器内跑）：
 
@@ -225,8 +234,8 @@ docker compose exec dsh-agent node /opt/verify-presets.mjs --home /home/node/.ds
 ## 7. 排障
 
 - `orphan containers` 告警：旧三台已从 compose 删除，`docker compose up -d --remove-orphans`。
-- `worker 'core' 未注册`：看 `docker compose logs dsh-agent | grep dsh-echuan`；
-  多半是 `baseUrl`、`worker.poll.enable` 或 `worker.presetByKind` 为空。
+- dev-company 工单链路未启用：看 `docker compose logs dsh-agent | grep dsh-dev-company/config`；
+  多半是 `dev-domain` 配置写错（时长必须带单位、`im.enabled=true` 缺凭据、`app_id` 不是 `cli_`+16 位十六进制）。
 - agent 里访问平台 502：代理变量没排除 `host.docker.internal`。compose 已把大小写
   `NO_PROXY` 成对覆盖，自行加变量时保持成对。
 - 手机访问 403 `untrusted-host`：把访问用的地址/域名加进 relay 的 `publicHostnames`。
