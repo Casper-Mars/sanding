@@ -183,10 +183,10 @@ Caddy 按**子域**隔离 Cookie，本机与手机走同一个入口：
 
 ## 6. 合并 Host 与角色
 
-角色统一由单包 `@casper-mars/dsh-dev-company` 提供（7 个 preset：cto / pm / uiux / dev-leader / dev-developer / dev-tester / dev-reviewer）。
+角色统一由单包 `@casper-mars/dsh-dev-company` 提供（7 个 preset：cto / pm / uiux / dev / dev-developer / dev-tester / dev-reviewer）。
 Product / Project / WorkItem / 审核 / 调度的 echuan 能力已内嵌在该包，**不再安装 `@casper-mars/dsh-echuan` kit**（`DSH_MERGED_PLUGIN_SPECS` 里已移除，profile 里的旧 bundle 也已显式 `dsh plugin remove`）。
 
-WorkItem 配置写在 `agents/dsh-agent.patch.yml` 的 `dev-domain` 行：`rolePreset`（cto→cto、pm→pm、uiux→uiux、dev→dev-leader）、`lease_ttl`、`max_attempts`、`files_dir`、`store_path`、`tick_interval`、`im`。飞书 `im.*` 通过 `!!js process.env.*` 从容器环境变量取值（复用 `.env` 的 `ECHUAN_IM_*` 凭据，开关为 `DEV_COMPANY_IM_ENABLED`）。
+WorkItem 配置写在 `agents/dsh-agent.patch.yml` 的 `dev-domain` 行：`lease_ttl`、`max_attempts`、`files_dir`、`store_path`、`tick_interval`、`im`。飞书 `im.*` 通过 `!!js process.env.*` 从容器环境变量取值（复用 `.env` 的 `ECHUAN_IM_*` 凭据，开关为 `DEV_COMPANY_IM_ENABLED`）。
 
 - 工单库与文件：`/workspace/.dev-company/dev-company.sqlite`、`/workspace/.dev-company/files/`。
 - Web 入口：宿主 UI 左侧「研发公司」面板（产品 / 项目 / 看板 / WorkItem 详情 / 收件箱）。
@@ -205,8 +205,8 @@ WorkItem 配置写在 `agents/dsh-agent.patch.yml` 的 `dev-domain` 行：`roleP
 
 - **必须**在 `agents/dsh-agent.patch.yml` 覆盖 `agent-preset-registry.default: cto`
   （三个包各带一份 insert，最后一个 bundle 的 default 胜出，实测是 pm）。
-- 内嵌调度按 WorkItem 的 `to` + `project_id` 路由，会话 ID 为 `<project_id>--<preset_id>`；`rolePreset` 映射决定角色用哪个 preset。
-  新增角色改 `rolePreset` 一行 + 装好 preset。
+- 内嵌调度按 WorkItem 的 `to` + `project_id` 路由，角色名即 preset id，会话 ID 为 `<project_id>--<role>`。
+  新增角色只需装好同名 preset。
 
 验收（容器内跑）：
 
@@ -214,7 +214,7 @@ WorkItem 配置写在 `agents/dsh-agent.patch.yml` 的 `dev-domain` 行：`roleP
 docker compose exec dsh-agent node /opt/verify-presets.mjs --home /home/node/.dsh --profile web
 ```
 
-断言：五个 preset（cto / pm / dev-leader / dev-developer / dev-tester）注册、默认 cto、
+断言：五个 preset（cto / pm / dev / dev-developer / dev-tester）注册、默认 cto、
 宿主层只有基础设施技能、每个 preset 的技能清单与预期逐字一致、persona 不串味。
 
 ### 6.1 权限矩阵
@@ -223,7 +223,7 @@ docker compose exec dsh-agent node /opt/verify-presets.mjs --home /home/node/.ds
 | --- | --- | --- | --- |
 | cto | `workspace-write` | 工作区内可写，每次变更需确认 | `agents/dsh-agent.patch.yml` 的 `defaultPreset` |
 | pm | `workspace-write` | 同上 | 同上 |
-| dev-leader / dev-developer / dev-tester | `danger-full-access` | 无沙箱限制，不弹审批 | `dsh-agent-dev` 在 `agent/created` 时按 preset 切换 |
+| dev / dev-developer / dev-tester | `danger-full-access` | 无沙箱限制，不弹审批 | `dsh-agent-dev` 在 `agent/created` 时按 preset 切换 |
 
 为什么 dev 必须完全访问：编码 / 构建 / 验收都要指挥宿主 Docker 与 devcontainer。
 

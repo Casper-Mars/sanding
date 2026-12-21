@@ -31,11 +31,6 @@
 # 配置口径见 @casper-mars/dsh-dev-company README「配置」节；飞书凭据复用 .env 的 ECHUAN_IM_*。
 - id: dev-domain
   config:
-    rolePreset:
-      cto: cto
-      pm: pm
-      uiux: uiux
-      dev: dev-leader
     lease_ttl: 60s
     max_attempts: 3
     files_dir: .dev-company/files
@@ -120,7 +115,7 @@
         requiredLabels:
           - bug
         # 角色路由只看这一项：规则 prompt 不写任何角色专属 skill 名，
-        # 换 preset（pm / cto / dev-leader）不需要再改规则代码。
+        # 换 preset（pm / cto / dev）不需要再改规则代码。
         # 空数组 = 不按仓库过滤（只有你配了 webhook 的仓库才会推事件）
         repositories: []
 
