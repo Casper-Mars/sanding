@@ -27,28 +27,33 @@
   config:
     includeHarnessIdentity: false
 
-# dev-company 内嵌 WorkItem 链路（echuan 能力已并入 dsh-dev-company，不再装 dsh-echuan kit）
-# 配置口径见 @casper-mars/dsh-dev-company README「配置」节；飞书凭据复用 .env 的 ECHUAN_IM_*。
-- id: dev-domain
+- id: echuan
   config:
-    rolePreset:
-      cto: cto
-      pm: pm
-      uiux: uiux
-      dev: dev-leader
-    lease_ttl: 60s
-    max_attempts: 3
-    files_dir: .dev-company/files
-    store_path: .dev-company/dev-company.sqlite
-    tick_interval: 30s
-    im:
-      enabled: !!js "process.env.DEV_COMPANY_IM_ENABLED === 'true'"
-      app_id: !!js "process.env.ECHUAN_IM_APP_ID || ''"
-      app_secret: !!js "process.env.ECHUAN_IM_APP_SECRET || ''"
-      allowed_chat_ids: !!js "(process.env.ECHUAN_IM_CHAT_IDS || '').split(',').map(function (s) { return s.trim() }).filter(Boolean)"
-      poll_interval: 30s
-      max_cards: 10
-      doc_folder_token: !!js "process.env.ECHUAN_IM_DOC_FOLDER || ''"
+    baseUrl: http://host.docker.internal:8721 # 平台地址，结尾斜杠会被去掉
+    actor: agent_core:echuan # X-Actor 声明式身份，不是 worker_id
+    requestTimeoutMs: 35000 # 单请求超时
+    exclude: [] # 兼容字段；host 不再注册工具，工具由 preset 子路径各自注册
+    worker:
+      poll:
+        enable: true # 本机 worker 负责领卡（one 已从部署下线）
+      name: worker-3443 # 平台租约条显示的节点名称（worker_name）
+      # kind → preset 一项配置同时声明「能领什么卡」与「挂哪个角色」：
+      # 键即 kinds，值即 preset。新增角色只改这里 + 在 Host 装好 preset，
+      # 平台代码与派单契约都不需要动。
+      presetByKind:
+        requirement: pm
+        design: cto
+        uiux-design: uiux
+        breakdown: cto
+        dev: dev-leader
+        orchestrate: cto
+        settle: cto
+      metadata:
+        # 原样上报，序列化后 ≤8KiB
+        host: build-01
+        os: darwin
+        agent_version: 1.0.0
+        name: core
 
 - id: ui-settings-general
   name: "@deepseek-ai/dsh-client-ui-settings-general"

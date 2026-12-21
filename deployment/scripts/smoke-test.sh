@@ -116,22 +116,13 @@ else
   esac
 fi
 
-echo "== 4. dev-company 工单链路 =="
-# echuan kit 已下线，WorkItem 调度内嵌在 dsh-dev-company（configured via dev-domain patch 行）。
-if docker logs --since 10m dsh-agent 2>&1 | grep -q '\[dsh-dev-company/config\]'; then
-  bad "dev-domain 配置有可读错误（见 docker logs dsh-agent | grep dsh-dev-company/config）"
+echo "== 4. worker 注册 =="
+if curl -s "http://${ECHUAN_HOST}:${ECHUAN_PORT}/v1/workers" \
+  | python3 "$(dirname "$0")/workers.py" --require-active; then
+  :
 else
-  ok "dev-domain 配置无报错"
-fi
-if docker exec dsh-agent test -f /workspace/.dev-company/dev-company.sqlite; then
-  ok "工单库 /workspace/.dev-company/dev-company.sqlite 存在"
-else
-  bad "工单库 /workspace/.dev-company/dev-company.sqlite 不存在（dev-domain 接线未启用？）"
-fi
-if docker exec dsh-agent test ! -d /home/node/.dsh/profiles/web/node_modules/@casper-mars/dsh-echuan; then
-  ok "echuan kit 已移除"
-else
-  bad "echuan kit 仍在 profile 中（应执行 dsh plugin remove @casper-mars/dsh-echuan）"
+  fail=$((fail + 1))
+  echo "    提示：检查 agents/dsh-agent.patch.yml 的 baseUrl、worker.poll.enable 与 worker.presetByKind"
 fi
 
 echo

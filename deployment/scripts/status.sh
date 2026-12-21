@@ -59,17 +59,6 @@ else
 fi
 
 echo
-echo "== dev-company 工单链路 =="
-dc_ver=$(docker exec dsh-agent node -e "try{console.log(require('/home/node/.dsh/profiles/web/package.json').dependencies['@casper-mars/dsh-dev-company'])}catch(e){console.log('未安装')}" 2>/dev/null || echo 未安装)
-printf 'dsh-dev-company %s\n' "$dc_ver"
-if docker exec dsh-agent test -f /workspace/.dev-company/dev-company.sqlite 2>/dev/null; then
-  printf '工单库             /workspace/.dev-company/dev-company.sqlite\n'
-else
-  printf '工单库             不存在（dev-domain 未启用或配置报错）\n'
-fi
-if docker logs --since 10m dsh-agent 2>&1 | grep -q '\[dsh-dev-company/config\]'; then
-  printf '配置               有报错：\n'
-  docker logs --since 10m dsh-agent 2>&1 | grep '\[dsh-dev-company/config\]' | tail -5 | sed 's/^/                    /'
-else
-  printf '配置               无报错\n'
-fi
+echo "== 已注册 worker =="
+curl -s "http://${ECHUAN_HOST}:${ECHUAN_PORT}/v1/workers" | python3 "$(dirname "$0")/workers.py" \
+  || echo "  (查询失败：驿传未就绪?)"

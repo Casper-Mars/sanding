@@ -47,20 +47,14 @@ x-agent-env: &agent-env
   HOST_PROJECT_PATH: ${HOST_PROJECT_PATH:?请在 .env 中设置项目绝对路径}
   # 内网 / 宿主地址一律直连：驿传平台在宿主 127.0.0.1:8721（仅回环发布），
   # 只能经 host.docker.internal 访问，不能过代理。
-  NO_PROXY: localhost,127.0.0.1,::1,host.docker.internal,192.168.65.254,echuan,browserless,dsh-agent,open.feishu.cn,.feishu.cn,larksuite.com,.larksuite.com
+  NO_PROXY: localhost,127.0.0.1,::1,host.docker.internal,192.168.65.254,echuan,browserless,dsh-agent
   DSH_BROWSER_CDP_URL: "ws://host.docker.internal:${BROWSERLESS_PORT:-3000}/?token=${BROWSERLESS_TOKEN}&--no-proxy-server"
-  no_proxy: localhost,127.0.0.1,::1,host.docker.internal,192.168.65.254,echuan,browserless,dsh-agent,open.feishu.cn,.feishu.cn,larksuite.com,.larksuite.com
+  no_proxy: localhost,127.0.0.1,::1,host.docker.internal,192.168.65.254,echuan,browserless,dsh-agent
   NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
   # GitHub PAT（.env 里配置；留空 = 容器内 gh 未登录）
   GH_PAT_TOKEN: ${GH_TOKEN:-}
   # LLM 凭据：环境层优先级最高、只读，Web 设置页无法覆盖
   DEEPSEEK_API_KEY: ${SANDING_DEEPSEEK_API_KEY:-}
-  # dev-company 内嵌 WorkItem 链路的飞书配置（凭据复用驿传那组 ECHUAN_IM_*）
-  DEV_COMPANY_IM_ENABLED: ${DEV_COMPANY_IM_ENABLED:-false}
-  ECHUAN_IM_APP_ID: ${ECHUAN_IM_APP_ID:-}
-  ECHUAN_IM_APP_SECRET: ${ECHUAN_IM_APP_SECRET:-}
-  ECHUAN_IM_CHAT_IDS: ${ECHUAN_IM_CHAT_IDS:-}
-  ECHUAN_IM_DOC_FOLDER: ${ECHUAN_IM_DOC_FOLDER:-}
 
 services:
   # ── 驿传平台 ──────────────────────────────────────────────────────────────
