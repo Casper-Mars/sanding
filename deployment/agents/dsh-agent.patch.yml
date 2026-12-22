@@ -32,7 +32,7 @@
 - id: dev-domain
   config:
     lease_ttl: 60s
-    max_attempts: 3
+    max_attempts: 300
     files_dir: .dev-company/files
     store_path: .dev-company/dev-company.sqlite
     tick_interval: 30s
