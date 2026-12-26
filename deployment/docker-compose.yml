@@ -41,6 +41,7 @@ x-agent-cap: &agent-cap
 
 # agent 环境变量
 x-agent-env: &agent-env
+  TZ: ${TZ:-Asia/Shanghai}
   DSH_HOME: /home/node/.dsh
   DSH_PROFILE: ${DSH_PROFILE:-web}
   # 项目路径：devcontainer CLI 的 --workspace-folder
