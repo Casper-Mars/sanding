@@ -45,6 +45,7 @@ cp .env.example .env
 | `DSH_RELAY_PORT` / `DSH_RELAY_BIND` | 对外入口端口 / 绑定地址（默认 `3443` / `0.0.0.0`） |
 | `DSH_SECOND_HOME_DIR` | 第二个 Host 的 dsh home（默认 `./data/dsh-home-agent-2`） |
 | `DSH_SECOND_RELAY_PORT` | 第二个 Host 的 relay 宿主端口（默认 `3444`） |
+| `TZ` | 容器时区，默认 `Asia/Shanghai`。**现状：只注入 `echuan` / `browserless`，`dsh-agent` 未注入 → 容器内为 UTC（待修）** |
 | `DSH_MERGED_PLUGIN_SPECS` | 合并 Host 的插件清单（`<name>@<version>`，空格分隔，顺序即安装顺序） |
 | `NPM_REGISTRY` | 公共包安装源（默认 npmmirror）。`@casper-mars/*` 固定走 GitHub Packages，用 `GH_TOKEN` 认证 |
 | `DOCKER_SOCKET` | 合并 Host 指挥宿主 daemon 的 socket |
@@ -249,3 +250,4 @@ docker compose exec dsh-agent node /opt/verify-presets.mjs --home /home/node/.ds
   `chown -R 999:999 data/browserless` 后重启。
 - `browserless` 反复重启 / Chrome 崩溃：确认 `shm_size` 为 `2g`。
 - 容器里连 `127.0.0.1:3000` 连不上：容器里的 127.0.0.1 是它自己，必须用 `host.docker.internal:3000`。
+- agent 看到的时间比本地少 8 小时 / `docker exec dsh-agent date` 显示 UTC：`dsh-agent`（镜像 `dsh-agent-dev`）没有注入 `TZ`，compose 的 `x-agent-env` 缺少 `TZ: ${TZ:-Asia/Shanghai}`。镜像已含 `tzdata`，补环境变量后重建容器即可生效，不需要重建镜像。当前仅记录，待系统更新。
